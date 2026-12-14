@@ -134,7 +134,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.1.1</span></div>
+  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.1.2</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -602,14 +602,15 @@ function vOrder() {
     ${d.approved ? `<div class="warnbox" style="margin-top:10px">Phiếu tháng này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}
     <div class="row" style="margin-top:10px">${ro || st.n > 0 ? "" : st.none ? `<span class="tag t-ok">Phòng đã báo: tháng này không đặt</span><button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}<button class="ghost" data-act="dlDept">⬇ Tải phiếu của phòng (Excel)</button><span class="muted">File tải về đã khoá, chỉ để xem, in, gửi duyệt.</span></div></div>`;
   const groups = [...new Set(M.items.filter(it => it.code).map(it => it.group))];
-  const mos = Array.from({ length: 12 }, (_, i) => i + 1).filter(m => UI.months12 || m === M.open || m === M.open - 1);   // mặc định: tháng trước + tháng đang mở
+  const hasPrev = M.open > 1 && M.items.some(it => M.Q[s][it.i * 12 + M.open - 2] > 0);
+  const mos = Array.from({ length: 12 }, (_, i) => i + 1).filter(m => UI.months12 || m === M.open || (m === M.open - 1 && hasPrev));   // mặc định: 1 cột đặt; tháng trước chỉ để xem, hiện khi có số
   h += `<div class="card"><div class="filters">
     <select data-ui="grp"><option value="">Tất cả nhóm</option>${groups.map(g => `<option${g === UI.grp ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>
     <input type="text" data-ui="q" data-key="ui-q" placeholder="Tìm tên món / mã món…" value="${esc(UI.q)}">
     <label><input type="checkbox" data-ui="only"${UI.only ? " checked" : ""}> Chỉ món đã đặt tháng này</label>
     <label class="only12"><input type="checkbox" data-ui="months12"${UI.months12 ? " checked" : ""}> Hiện cả 12 tháng</label>
-    <span class="muted">Chỉ nhập vào cột <b style="color:#B45309">T${M.open}</b> (màu vàng), số nguyên từ 0 đến 9999, bấm Enter để xuống món kế. ${canAny ? "Chế độ HR: sửa được mọi tháng (tick Hiện cả 12 tháng)." : (M.locked ? "Đã khoá." : `Nhập được đến hết ${esc(M.deadline)}.`) + " Tháng cũ không sửa được – cần sửa thì báo HR."}</span></div>
-    <div class="wrap otw"><table class="ot"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l">Tên món</th><th>ĐVT</th>${mos.map(m => `<th class="${m === M.open ? "cur" : ""}"${m === M.open ? "" : ` title="Số đã đặt tháng ${m}"`}>T${m}</th>`).join("")}<th class="l">Ghi chú</th></tr>`;
+    <span class="muted">Chỉ nhập vào cột <b style="color:#B45309">Đặt T${M.open}</b> (màu vàng), số nguyên từ 0 đến 9999, bấm Enter để xuống món kế. ${canAny ? "HR cần sửa tháng khác: tick Hiện cả 12 tháng." : (M.locked ? "Đã khoá." : `Nhập được đến hết ${esc(M.deadline)}.`) + " Tháng cũ không sửa được – cần sửa thì báo HR."}</span></div>
+    <div class="wrap otw"><table class="ot"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l">Tên món</th><th>ĐVT</th>${mos.map(m => `<th class="${m === M.open ? "cur" : ""}"${m === M.open ? "" : ` title="Số đã đặt tháng ${m}"`}>${m === M.open ? "Đặt T" + m : UI.months12 ? "T" + m : "Đã đặt T" + m}</th>`).join("")}<th class="l">Ghi chú</th></tr>`;
   const q = fold(UI.q.trim()); let k = 0;
   for (const it of M.items) {
     if (!it.code && !it.name) continue;
@@ -623,7 +624,7 @@ function vOrder() {
     h += `<tr class="${cur > 0 ? "on" : ""}${stop ? " stop" : ""}${T(V(s, "R" + r)) ? " hasnt" : ""}"><td>${it.i + 1}</td><td>${esc(it.code)}</td><td class="l">${esc(it.group)}</td><td class="l nm">${esc(it.name)}${stop ? " (ngưng – không đặt)" : ""}<span class="sm">${esc(it.unit)} · ${esc(it.code)}${prev > 0 ? ` · T${M.open - 1} đặt ${prev}` : ""}</span></td><td>${esc(it.unit)}</td>`;
     for (const mo of mos) {
       const ref = MCOL(mo) + r, v = V(s, ref);
-      if (mo === M.open || canAny) h += `<td class="${mo === M.open ? "cur" : ""}">${inp(s, ref, "int", { label: `${it.name}, số lượng tháng ${mo}`, disabled: ro || (stop && !(N(v) > 0) && !canAny) })}</td>`;
+      if (mo === M.open || (canAny && UI.months12)) h += `<td class="${mo === M.open ? "cur" : ""}">${inp(s, ref, "int", { label: `${it.name}, số lượng tháng ${mo}`, disabled: ro || (stop && !(N(v) > 0) && !canAny) })}</td>`;
       else h += `<td>${v === null ? "" : esc(v)}</td>`;
     }
     h += `<td class="l nt">${inp(s, "R" + r, "text", { disabled: ro, label: `${it.name}, ghi chú`, ph: "Ghi chú" })}</td></tr>`;

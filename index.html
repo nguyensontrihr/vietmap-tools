@@ -154,7 +154,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.4</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.5</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -575,6 +575,7 @@ function render() {
   if (pc && !busy) scheduleSave();
   if (!sb) { $("view").innerHTML = `<div class="card first"><h2>Chưa cấu hình</h2><p class="sub">${esc(setupErr || "Thiếu file config.js (địa chỉ và khoá Supabase).")}</p></div>`; $("hInfo").textContent = ""; return; }
   if (!me) { $("view").innerHTML = loginCard(); $("hInfo").textContent = ""; return; }
+  if (me.role === "nv") { $("hInfo").textContent = ""; $("view").innerHTML = vNv(); return; }
   if (!book) { $("view").innerHTML = `<div class="card first"><h2>Đang tải dữ liệu…</h2></div>`; return; }
   $("hInfo").innerHTML = `Đang đặt cho: <b>${kyText(M.open)}</b> · Hạn: <b style="color:var(--err)">${esc(M.deadline || "–")}</b>${M.locked ? ` · <b style="color:var(--err)">🔒 Đã khoá</b>` : ""} · Cập nhật ${new Date(bookMod).toLocaleTimeString("vi-VN")}`;
   if (UI.tab === "home" || UI.tab === "acc") $("hInfo").textContent = "";
@@ -613,17 +614,19 @@ const ICO = {
   card: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M10 3v2h4V3"/><circle cx="12" cy="11" r="2.3"/><path d="M8.5 17.5c.6-2 2-3 3.5-3s2.900 1 3.500 3"/>',
   acc: '<circle cx="9" cy="8" r="3.300"/><path d="M3.500 19c.700-3.300 2.800-5 5.500-5s4.800 1.700 5.500 5"/><path d="M16 8h5M16 12h5"/>'
 };
-function vCover() {
-  const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="goTool" data-t="${tab}">
+const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="goTool" data-t="${tab}">
     <svg viewBox="0 0 24 24" aria-hidden="true">${ICO[ico]}</svg><span class="tn">${name}</span><span class="td">${desc}</span><span class="tf">${foot}</span></button>`;
-  const ai = UI.hr ? "Cho cả danh sách nhân viên" : "Của riêng bạn", d = M.depts.find(x => x.name && x.name === UI.dept);
+const toolTiles = f => tile("sign", "Chữ ký Outlook", "Tạo chữ ký email đúng mẫu công ty", "/sign", f) + tile("qr", "Tạo QR", "Mã QR danh bạ, quét là lưu được số", "/qr", f) + tile("card", "Thẻ nhân viên", UI.hr ? "Tạo và in thẻ, xử lý ảnh thẻ" : "Xem thẻ của bạn", "/card", f);
+const vNv = () => `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1><div class="tools">${toolTiles("Của riêng bạn, chỉ xem")}</div>`;
+function vCover() {
+  const ai = UI.hr ? "Cho cả danh sách nhân viên" : "Của riêng bạn, chỉ xem", d = M.depts.find(x => x.name && x.name === UI.dept);
   let f = `Đặt cho ${kyText(M.open)} · hạn ${esc(M.deadline)}`;
   if (M.locked) f = esc(M.lockMsg);
   else if (UI.hr) { const ds = M.depts.filter(x => x.name); f += `<br><b>${ds.filter(x => deptStatus(x).cls === "t-ok").length}/${ds.length}</b> phòng đã điền`; }
   else if (d) { const st = deptStatus(d); f += `<br><span class="tag ${st.cls}">${st.st}</span>`; }
   return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", UI.hr ? "stat" : "order", f)}
-    ${tile("sign", "Chữ ký Outlook", "Tạo chữ ký email đúng mẫu công ty", "/sign", ai)}${tile("qr", "Tạo QR", "Mã QR danh bạ, quét là lưu được số", "/qr", ai)}${UI.hr ? tile("card", "Thẻ nhân viên", "Tạo và in thẻ, xử lý ảnh thẻ", "/card", ai) : ""}</div>
+    ${toolTiles(ai)}</div>
     ${UI.hr ? `<h2 style="margin:26px 0 10px">Dành cho HR</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
 }
 
@@ -1272,6 +1275,7 @@ async function afterLogin(session) {
   if (!UI.hr) UI.dept = data.dept || "";
   UI.tab = "home"; badVals.clear();
   say("", ""); render();
+  if (me.role === "nv") return;
   try { await loadAll(); } catch (e) { say("err", "Không tải được dữ liệu: " + ((e && e.message) || e)); }
 }
 function newPassword(title) {
@@ -1317,19 +1321,20 @@ function vAcc() {
   let h = `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
   <div class="row"><input id="acEm" class="t" type="email" aria-label="Email" placeholder="email@vietmap.vn" style="width:240px">
   <input id="acName" class="t" aria-label="Họ tên" placeholder="Họ tên" style="width:180px">
-  <select id="acRole" class="t" aria-label="Quyền"><option value="dept">Đại diện phòng</option><option value="hr">HR (toàn quyền)</option></select>
+  <select id="acRole" class="t" aria-label="Quyền"><option value="dept">Đại diện phòng</option><option value="nv">Nhân viên (chỉ xem của mình)</option><option value="hr">HR (toàn quyền)</option></select>
   <select id="acDept" class="t" aria-label="Phòng">${dOpt("")}</select>
   <button class="primary" data-act="accAdd">Thêm</button></div>
   <details style="margin-top:12px"><summary>Thêm cả danh sách (dán từ Excel)</summary><p class="sub" style="margin:8px 0 6px">Mỗi dòng 1 người, gồm email, tên phòng, họ tên. Tên phòng đúng như ở Cài đặt, không phân biệt hoa thường và dấu.</p>
   <textarea id="acBulk" class="t" rows="5" aria-label="Danh sách tài khoản" style="width:100%;font-family:inherit" placeholder="nguyenvana@vietmap.vn&#9;Kế toán Lầu 2&#9;Nguyễn Văn A"></textarea>
   <button class="primary" data-act="accBulk" style="margin-top:6px">Thêm cả danh sách</button></details>
+  <div class="row" style="margin-top:12px"><button class="ghost" data-act="accNv">Tạo tài khoản cho cả danh sách nhân viên</button><span class="muted">Mỗi người chỉ xem chữ ký, QR và thẻ của mình.</span></div>
   ${none.length ? `<div class="warnbox" style="margin-top:12px">${none.length} phòng chưa có tài khoản: ${none.map(esc).join(", ")}</div>` : ""}
   <div class="wrap" style="margin-top:12px"><table class="acc"><tr><th class="l">Email</th><th class="l">Họ tên</th><th class="l">Quyền</th><th class="l">Phòng</th><th class="l">Đăng nhập gần nhất</th><th class="l">Mật khẩu</th><th></th></tr>`;
   for (const m of accList) {
     const self = m.email === me.email, at = (f, l) => ` data-acc="${esc(m.email)}" data-f="${f}" data-key="acc-${f}-${esc(m.email)}" aria-label="${l} của ${esc(m.email)}"`;
     h += `<tr><td class="l">${esc(m.email)}${self ? " (bạn)" : ""}</td><td><input type="text" class="t"${at("full_name", "Họ tên")} value="${esc(m.full_name || "")}"></td>
-      <td><select class="t"${at("role", "Quyền")}${self ? " disabled" : ""}><option value="dept"${m.role === "dept" ? " selected" : ""}>Đại diện phòng</option><option value="hr"${m.role === "hr" ? " selected" : ""}>HR</option></select></td>
-      <td>${m.role === "hr" ? "<span class='muted'>Tất cả</span>" : `<select class="t"${at("dept", "Phòng")}>${dOpt(m.dept)}</select>`}</td>
+      <td><select class="t"${at("role", "Quyền")}${self ? " disabled" : ""}><option value="dept"${m.role === "dept" ? " selected" : ""}>Đại diện phòng</option><option value="nv"${m.role === "nv" ? " selected" : ""}>Nhân viên</option><option value="hr"${m.role === "hr" ? " selected" : ""}>HR</option></select></td>
+      <td>${m.role === "hr" ? "<span class='muted'>Tất cả</span>" : m.role === "nv" ? "<span class='muted'>Không đặt VPP</span>" : `<select class="t"${at("dept", "Phòng")}>${dOpt(m.dept)}</select>`}</td>
       <td class="l">${m.st ? ago(m.st.last_sign_in_at) : "–"}</td><td class="l">${!m.st ? "–" : m.st.default_pw ? "<span class='tag t-w'>Mặc định</span>" : "<span class='tag t-ok'>Đã đổi</span>"}</td>
       <td class="acb">${self ? "" : `<button class="ghost" data-act="accReset" data-e="${esc(m.email)}"${m.st && m.st.default_pw ? " disabled" : ""}>Đặt lại mật khẩu</button> <button class="ghost" data-act="accDel" data-e="${esc(m.email)}">Xoá</button>`}</td></tr>`;
   }
@@ -1347,6 +1352,7 @@ async function accEdit(el) {
   if (f === "dept" && !r.dept) { say("err", "Phải chọn phòng cho tài khoản này."); render(); return; }
   if (f === "role") {
     if (r.role === "hr") { if (!await ask(`Cho ${m.email} quyền HR? Người này sẽ xem và sửa được mọi phòng, danh mục và tài khoản.`)) { render(); return; } r.dept = null; }
+    else if (r.role === "nv") r.dept = null;
     else { const d = M.depts.find(x => x.name); r.dept = m.dept || (d ? d.name : null); }
   }
   if (!await accSave([r], f === "role" && r.role === "dept" ? `Đã chuyển ${m.email} thành đại diện phòng “${r.dept}”. Chọn lại phòng nếu chưa đúng.` : `Đã cập nhật ${m.email}.`)) render();
@@ -1363,6 +1369,13 @@ async function accAdd() {
   if (accList.some(m => m.email === email)) { say("err", "Email này đã có trong danh sách. Sửa ngay ở bảng bên dưới."); return; }
   if (role === "dept" && !dept) { say("err", "Chọn phòng cho tài khoản này."); return; }
   await accSave([{ email, role, dept: role === "dept" ? dept : null, full_name: name || null }], `Đã cấp quyền cho ${email}. Gửi người đó địa chỉ trang và mật khẩu mặc định.`);
+}
+async function accNv() {
+  const { data, error } = await sb.from("employees").select("email,ho_ten").order("id").range(0, 1999); if (error) { say("err", "Lỗi: " + error.message); return; }
+  const co = new Set(accList.map(m => m.email)), moi = data.filter(r => !co.has(r.email));
+  if (!moi.length) { say("ok", "Mọi người trong danh sách nhân viên đã có tài khoản."); return; }
+  if (!await ask(`Tạo ${moi.length} tài khoản nhân viên với mật khẩu mặc định?\nNên nhắc mọi người đổi mật khẩu ở lần đăng nhập đầu, vì ai biết mật khẩu chung cũng vào được tài khoản chưa đổi.`)) return;
+  await accSave(moi.map(r => ({ email: r.email, role: "nv", dept: null, full_name: r.ho_ten })), `Đã tạo ${moi.length} tài khoản nhân viên.`);
 }
 async function accBulk() {
   const depts = M.depts.filter(d => d.name).map(d => d.name), rows = new Map(), bad = [];
@@ -1445,6 +1458,7 @@ view.addEventListener("click", async e => {
   else if (a === "forgot") { e.preventDefault(); forgot(); }
   else if (a === "accAdd") accAdd();
   else if (a === "accBulk") accBulk();
+  else if (a === "accNv") accNv();
   else if (a === "accDel") accDel(b.dataset.e);
   else if (a === "accReload") { accList = null; render(); }
   else if (a === "goTool" && b.dataset.t[0] === "/") location.href = "cong-cu.html?t=" + b.dataset.t.slice(1);

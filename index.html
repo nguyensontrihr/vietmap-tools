@@ -154,7 +154,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.3</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.4</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -614,16 +614,16 @@ const ICO = {
   acc: '<circle cx="9" cy="8" r="3.300"/><path d="M3.500 19c.700-3.300 2.800-5 5.500-5s4.800 1.700 5.500 5"/><path d="M16 8h5M16 12h5"/>'
 };
 function vCover() {
-  const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" ${tab ? `data-act="goTool" data-t="${tab}"` : "disabled"}>
+  const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="goTool" data-t="${tab}">
     <svg viewBox="0 0 24 24" aria-hidden="true">${ICO[ico]}</svg><span class="tn">${name}</span><span class="td">${desc}</span><span class="tf">${foot}</span></button>`;
-  const soon = `<span class="tag t-soon">Sắp có</span>`, d = M.depts.find(x => x.name && x.name === UI.dept);
+  const ai = UI.hr ? "Cho cả danh sách nhân viên" : "Của riêng bạn", d = M.depts.find(x => x.name && x.name === UI.dept);
   let f = `Đặt cho ${kyText(M.open)} · hạn ${esc(M.deadline)}`;
   if (M.locked) f = esc(M.lockMsg);
   else if (UI.hr) { const ds = M.depts.filter(x => x.name); f += `<br><b>${ds.filter(x => deptStatus(x).cls === "t-ok").length}/${ds.length}</b> phòng đã điền`; }
   else if (d) { const st = deptStatus(d); f += `<br><span class="tag ${st.cls}">${st.st}</span>`; }
   return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", UI.hr ? "stat" : "order", f)}
-    ${tile("sign", "Chữ ký Outlook", "Tạo chữ ký email đúng mẫu công ty", "", soon)}${tile("qr", "Tạo QR", "Tạo mã QR cho link, danh thiếp", "", soon)}${tile("card", "Thẻ nhân viên", "Tạo và in thẻ nhân viên", "", soon)}</div>
+    ${tile("sign", "Chữ ký Outlook", "Tạo chữ ký email đúng mẫu công ty", "/sign", ai)}${tile("qr", "Tạo QR", "Mã QR danh bạ, quét là lưu được số", "/qr", ai)}${UI.hr ? tile("card", "Thẻ nhân viên", "Tạo và in thẻ, xử lý ảnh thẻ", "/card", ai) : ""}</div>
     ${UI.hr ? `<h2 style="margin:26px 0 10px">Dành cho HR</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
 }
 
@@ -1447,6 +1447,7 @@ view.addEventListener("click", async e => {
   else if (a === "accBulk") accBulk();
   else if (a === "accDel") accDel(b.dataset.e);
   else if (a === "accReload") { accList = null; render(); }
+  else if (a === "goTool" && b.dataset.t[0] === "/") location.href = "cong-cu.html?t=" + b.dataset.t.slice(1);
   else if (a === "goTool") { UI.tab = b.dataset.t; render(); window.scrollTo(0, 0); }
   else if (a === "accReset") accReset(b.dataset.e);
   else if (a === "goMonth") { UI.tab = "month"; UI.vm = 0; render(); window.scrollTo(0, 0); }

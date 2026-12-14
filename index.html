@@ -134,7 +134,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.1</span></div>
+  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.1.1</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -143,6 +143,8 @@
 </header>
 <nav id="tabs"></nav><nav id="tabs2" class="sub2 hide"></nav></div>
 <div class="msg" id="msg" role="status" aria-live="polite" title="Bấm để ẩn"></div>
+<dialog id="askDlg"><form method="dialog"><p id="askMsg" style="margin:0 0 16px;white-space:pre-line;font-size:14.5px;line-height:1.5"></p>
+  <div class="row"><button class="primary" value="ok" id="askOk">Đồng ý</button><button class="ghost" value="">Huỷ</button></div></form></dialog>
 <dialog id="pwDlg"><form method="dialog" id="pwForm"><h2 id="pwTitle">Đổi mật khẩu</h2>
   <label>Mật khẩu mới (ít nhất 6 ký tự)<input id="pw1" type="password" autocomplete="new-password"></label>
   <label>Nhập lại mật khẩu mới<input id="pw2" type="password" autocomplete="new-password"></label>
@@ -393,6 +395,11 @@ function say(kind, text) {
   clearTimeout(sayTimer); if (kind === "ok" && !busy) sayTimer = setTimeout(() => say("", ""), 8000);
 }
 $("msg").onclick = () => say("", "");
+// Hỏi xác nhận ngay trong trang (một số trình duyệt chặn hộp confirm)
+const ask = text => new Promise(ok => {
+  const d = $("askDlg"); if (d.open) return ok(false);
+  $("askMsg").textContent = text; d.returnValue = ""; d.onclose = () => ok(d.returnValue === "ok"); d.showModal(); $("askOk").focus();
+});
 
 // ======================= TÍNH TOÁN (giống công thức Excel) =======================
 function rebuild() {
@@ -1203,7 +1210,7 @@ $("pwForm").onsubmit = async e => {
   } catch (x) { er(authMsg(x)); } finally { $("pwOk").disabled = false; }
 };
 $("login").onclick = async () => {
-  if ([...edits.values()].some(e => !e.auto) && !confirm("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
+  if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
   await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; badVals.clear(); say("", ""); render();
 };
 $("pw").onclick = () => newPassword("Đổi mật khẩu");
@@ -1253,7 +1260,7 @@ async function accBulk() {
   await accSave(rows, `Đã cấp quyền cho ${rows.length} người.` + (bad.length ? `\nBỏ qua ${bad.length} dòng sai email hoặc sai tên phòng:\n• ` + bad.join("\n• ") : ""));
 }
 async function accDel(email) {
-  if (!confirm(`Xoá quyền của ${email}? Người này sẽ không vào trang được nữa.`)) return;
+  if (!await ask(`Xoá quyền của ${email}? Người này sẽ không vào trang được nữa.`)) return;
   const { error } = await sb.from("members").delete().eq("email", email);
   if (error) { say("err", "Lỗi: " + error.message); return; }
   say("ok", "Đã xoá quyền của " + email); accList = null; render();
@@ -1262,7 +1269,7 @@ async function accDel(email) {
 // ======================= NHẬP TỪ FILE EXCEL (chuyển dữ liệu / khôi phục) =======================
 async function importExcel(file) {
   if (!UI.hr) return;
-  if (!confirm(`Nhập dữ liệu từ “${file.name}” lên web? Ô trùng sẽ bị ghi đè.`)) return;
+  if (!await ask(`Nhập dữ liệu từ “${file.name}” lên web? Ô trùng sẽ bị ghi đè.`)) return;
   busy = true; render(); say("ok", "Đang đọc file…");
   try {
     const bk = await loadBook(await file.arrayBuffer());
@@ -1287,9 +1294,9 @@ $("tabs").onclick = $("tabs2").onclick = e => { const b = e.target.closest("[dat
 const view = $("view");
 view.addEventListener("change", e => {
   const el = e.target;
+  if (el.id === "impFile") { const f = el.files[0]; el.value = ""; if (f) importExcel(f); return; }
   if (el.dataset.s) return commitInput(el);
   const u = el.dataset.ui; if (!u) return;
-  if (el.id === "impFile") { if (el.files[0]) importExcel(el.files[0]); el.value = ""; return; }
   if (u === "dept") { if (!UI.hr) return; UI.dept = el.value; localStorage.setItem("vpp_dept", UI.dept); }
   else if (u === "vm") { UI.vm = +el.value; UI.pgSel = null; }
   else if (u === "only" || u === "months12" || u === "monthOnly" || u === "yearOnly") UI[u] = el.checked;
@@ -1328,7 +1335,7 @@ view.addEventListener("click", async e => {
     const d = M.depts.find(x => x.name && x.name === UI.dept); if (!d || !hasSheet(d.name) || (M.locked && !UI.hr)) return;
     if (a === "noneSet") {
       const it = M.items.find(x => x.code && x.status !== "Ngưng"); if (!it || deptStatus(d).n > 0) return;
-      if (!confirm(`Báo ${kyText(M.open)} phòng “${d.name}” không đặt món nào?\nĐổi ý thì cứ nhập số lượng như thường.`)) return;
+      if (!await ask(`Báo ${kyText(M.open)} phòng “${d.name}” không đặt món nào?\nĐổi ý thì cứ nhập số lượng như thường.`)) return;
       setEdit(d.name, MCOL(M.open) + (DP0 + it.i), 0, true);
     } else for (const r of zeroRefs(d.name)) setEdit(d.name, r, null, true);
     rebuild(); render();
@@ -1340,14 +1347,14 @@ view.addEventListener("click", async e => {
   else if (a === "dlDept") downloadDept();
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {
-    const mo = UI.chotM || M.open, y = yearCalc();
-    if (!confirm(`Chốt số lượng tháng ${mo} của các phòng (ghi đè số đã chốt trước đó của tháng này)?`)) return;
-    for (const x of y.dept) if (x.d.name && x.mm) setEdit(SH.TN, colName(CHOT0 + mo - 1) + (B2_0 + x.d.k), x.mm[mo - 1], true);
+    const mo = UI.chotM || M.open;
+    if (!await ask(`Chốt số lượng tháng ${mo} của các phòng (ghi đè số đã chốt trước đó của tháng này)?`)) return;
+    for (const x of yearCalc().dept) if (x.d.name && x.mm) setEdit(SH.TN, colName(CHOT0 + mo - 1) + (B2_0 + x.d.k), x.mm[mo - 1], true);
     rebuild(); render(); say("ok", `Đã chốt tháng ${mo}. Trang đang tự lưu.`);
   }
   else if (a === "mkSheet") {
     const name = b.dataset.d;
-    if (!confirm(`Tạo sheet mới “${name}” (sao chép từ Mẫu phòng) và lưu file ngay, cùng các thay đổi đang chờ?`)) return;
+    if (!await ask(`Tạo sheet mới “${name}” (sao chép từ Mẫu phòng) và lưu file ngay, cùng các thay đổi đang chờ?`)) return;
     structOps.push({ type: "addDept", name }); await save();
   }
 });

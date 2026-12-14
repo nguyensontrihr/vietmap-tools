@@ -98,6 +98,12 @@
   .mon tr.on .nm { background:#E6F0FF; } .mon tr.tot .nm { background:#F0F5FC; }
   .mon .ncc { min-width:110px; }
   .ot .sm { display:none; }
+  .lnk { border:0; background:none; padding:2px 0; color:var(--blue); font-weight:600; text-align:left; text-decoration:underline; text-underline-offset:2px; }
+  .oinf { gap:6px 22px; margin:10px 0 4px; } .oinf label { display:inline-flex; gap:8px; align-items:center; }
+  .xs { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); } .xs h3 { margin:0 0 2px; } .xs .sub { margin-bottom:8px; }
+  .xr { display:grid; grid-template-columns:minmax(180px,3fr) 70px 76px minmax(140px,2fr) minmax(120px,2fr) 58px; gap:8px; align-items:center; padding:4px 0; }
+  .xr input.q { width:100%; padding:4px 2px; } .xr input.t { min-width:0; } .xh { color:var(--muted); font-size:12px; font-weight:600; } .xr .xd { padding:3px 8px; } .xa { overflow-wrap:anywhere; }
+  .xm { min-width:860px; } .xm td { overflow-wrap:anywhere; }
   .ot input.q { width:64px; padding:4px 2px; }
   @media (max-width:720px) {
     .top { position:static; }
@@ -122,6 +128,9 @@
     .ot .sm { display:block; font-weight:400; font-size:13px; color:var(--muted); margin-top:2px; }
     .ot td.cur { display:block; } .ot td.cur input.q { width:84px; height:44px; font-weight:700; }
     .ot td.nt { grid-column:1 / -1; margin-top:6px; } .ot tr.on td.nt, .ot tr.hasnt td.nt { display:block; }
+    .oinf label { width:100%; } .oinf input { flex:1; }
+    .xh { display:none; } .xr { grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; }
+    .xr > :nth-child(1), .xr > :nth-child(4), .xr > .xa { grid-column:1 / -1; } .xr input.q { height:40px; } .xr > span:empty { display:none; } .xr .xd { grid-column:1 / -1; }
     .ot td.empty { display:block; grid-column:1 / -1; padding:16px 0; }
   }
   @media print {
@@ -134,7 +143,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.1.2</span></div>
+  <div class="brand">Vietmap Tools by HR<span class="tool">Đặt văn phòng phẩm</span><span class="muted ver">v2.2</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -409,13 +418,19 @@ function rebuild() {
   m.year = V(SH.CD, "B3") ?? "";
   m.auto = true;     // tháng tự động, khoá theo ngày (giống open_state() trên máy chủ)
   if (m.auto) {
-    const y = Math.round(N(V(SH.CD, "B3"))), now = new Date(), ty = now.getFullYear();
+    const now = new Date(), ty = now.getFullYear(), tg = new Date(ty, now.getMonth() + 1, 1), gy = tg.getFullYear(), y = Math.round(N(V(SH.CD, "B3"))) || gy;
     const man = Math.round(N(V(SH.CD, "I4")));
     m.lockDay = Math.min(28, Math.max(1, Math.round(N(V(SH.CD, "I3"))) || 25));
     m.manual = man >= 1 && man <= 12 ? man : 0;
-    m.open = m.manual || (ty < y ? 1 : ty > y ? 12 : now.getMonth() + 1);
-    m.locked = !m.manual && new Date(ty, now.getMonth(), now.getDate()) > new Date(y, m.open - 1, m.lockDay);
-    m.deadline = m.manual ? "HR mở tay – không khoá" : `${String(m.lockDay).padStart(2, "0")}/${String(m.open).padStart(2, "0")}/${y}`;
+    // Từ ngày 1 đến ngày khoá (25) của tháng này: đặt hàng cho THÁNG SAU
+    const p2 = n => String(n).padStart(2, "0");
+    m.open = m.manual || (gy < y ? 1 : gy > y ? 12 : tg.getMonth() + 1);
+    m.yearOver = !m.manual && gy > y ? gy : 0;
+    m.locked = !m.manual && (gy !== y || now.getDate() > m.lockDay);
+    const dl = new Date(y, m.open - 2, m.lockDay);
+    m.deadline = m.manual ? "HR mở tay – không khoá" : `${p2(dl.getDate())}/${p2(dl.getMonth() + 1)}/${dl.getFullYear()}`;
+    const nx = gy < y ? new Date(y - 1, 11, 1) : tg;
+    m.lockMsg = m.yearOver ? `Chưa mở đợt đặt cho năm ${gy}.` : `Đã hết hạn đặt hàng ${gy < y ? "đợt này" : "cho tháng " + p2(m.open) + "/" + y}. Đợt sau mở từ 01/${p2(nx.getMonth() + 1)}/${nx.getFullYear()}.`;
   } else {
     m.open = Math.min(12, Math.max(1, Math.round(N(V(SH.CD, "D3"))) || 1)); m.deadline = fmtDate(V(SH.CD, "F3")); m.locked = false; m.manual = 0; m.lockDay = 25;
   }
@@ -440,6 +455,19 @@ function rebuild() {
   M = m;
 }
 const hasSheet = name => !!(M.Q[name]);
+// Hàng ngoài danh mục: nằm trong sheet phòng, dòng 301–420, mỗi tháng 10 dòng (T1 = 301–310 …)
+// B tên hàng, C ĐVT, D số lượng, E ghi chú/link, F HR xử lý, G HR trả lời
+const XR0 = 301, XN = 10, XST = ["Đang xử lý", "Đã đặt", "Không đặt được"];
+const xRow = (mo, k) => XR0 + (mo - 1) * XN + k;
+function xList(s, mo) {
+  const a = [];
+  for (let k = 0; k < XN; k++) {
+    const r = xRow(mo, k), g = c => V(s, c + r), x = { k, r, name: T(g("B")), unit: T(g("C")), qty: g("D"), note: T(g("E")), st: T(g("F")), reply: T(g("G")) };
+    if (x.name || x.unit || (x.qty !== null && x.qty !== "") || x.note || x.st || x.reply) a.push(x);
+  }
+  return a;
+}
+const xOk = x => x.name && N(x.qty) > 0;
 function monthCalc(mo) {
   if (memo.has(mo)) return memo.get(mo);
   const deps = M.depts.filter(d => d.name);
@@ -480,12 +508,15 @@ const zeroRefs = s => { const a = []; for (let i = 0; i < N_ITEM; i++) { const r
 function deptStatus(d) {
   if (!hasSheet(d.name)) return { n: null, st: "⚠ Chưa có sheet", cls: "t-w" };
   const q = M.Q[d.name]; let n = 0; for (let i = 0; i < N_ITEM; i++) if (q[i * 12 + M.open - 1] > 0) n++;
-  if (M.bad[d.name] > 0) return { n, st: "⚠ Có ô nhập sai", cls: "t-w" };
-  if (n > 0) return { n, st: "✔ Đã điền", cls: "t-ok" };
-  return zeroRefs(d.name).length ? { n, st: "✔ Không đặt", cls: "t-ok", none: true } : { n, st: "✖ Chưa điền", cls: "t-no" };
+  const xs = xList(d.name, M.open), x = xs.filter(xOk).length;
+  if (M.bad[d.name] > 0) return { n, x, st: "⚠ Có ô nhập sai", cls: "t-w" };
+  if (xs.length > x) return { n, x, st: "⚠ Hàng ngoài danh mục ghi thiếu", cls: "t-w" };
+  if (n + x > 0) return { n, x, st: "✔ Đã điền", cls: "t-ok" };
+  return zeroRefs(d.name).length ? { n, x, st: "✔ Không đặt", cls: "t-ok", none: true } : { n, x, st: "✖ Chưa điền", cls: "t-no" };
 }
 function warnings() {
   const w = [], mc = monthCalc(M.open), y = yearCalc();
+  if (M.yearOver) w.push(`Đã tới đợt đặt cho tháng 01/${M.yearOver} nhưng dữ liệu đang là năm ${M.year}. Cần chuyển sang năm mới ở Quản trị → Cài đặt trước khi các phòng đặt.`);
   if (mc.unassigned > 0) w.push(`Có ${mc.unassigned} số lượng của phòng chưa khai báo địa chỉ giao (xem Cài đặt, mục 3).`);
   if (y.dept.some(x => x.lech > 0)) w.push("Có số tháng đã chốt bị sửa (xem Tổng năm, cột Lệch).");
   if (y.diff.some(v => v !== 0)) w.push("Có sheet phòng chưa khai báo hoặc sai tên (xem Tổng năm, dòng Chênh lệch).");
@@ -496,16 +527,19 @@ function warnings() {
 }
 
 // ======================= GIAO DIỆN =======================
-// [mã, tên, chỉ HR, nhóm quản trị]
-const TABS = [["home", "Trang chủ", 1], ["order", "Phiếu đặt của phòng"], ["month", "Tổng tháng", 1], ["po", "Phiếu NCC", 1], ["pg", "Phiếu giao & Xuất phiếu", 1],
-  ["year", "Tổng năm", 1], ["cat", "Danh mục", 1, 1], ["set", "Cài đặt", 1, 1], ["acc", "Tài khoản", 1, 1], ["guide", "Hướng dẫn", 0, 1], ["ver", "Phiên bản", 1, 1]];
+// [mã, tên, chỉ HR, nhóm]
+const TABS = [["home", "Trang chủ", 1], ["order", "Phiếu đặt"], ["month", "Theo tháng", 1, "sum"], ["po", "Theo nhà cung cấp", 1, "sum"], ["pg", "Phiếu giao & xuất phiếu", 1, "sum"], ["year", "Cả năm", 1, "sum"],
+  ["cat", "Danh mục", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "adm"], ["guide", "Hướng dẫn", 0, "adm"]];
+const GROUPS = { sum: "Tổng hợp", adm: "Quản trị" };
+UI.last = { sum: "month", adm: "cat" };
 function renderTabs() {
   const btn = ([id, t]) => `<button data-tab="${id}" class="${UI.tab === id ? "on" : ""}">${t}</button>`;
-  const adm = UI.hr && TABS.some(t => t[0] === UI.tab && t[3]), show = !!me;
+  const g = UI.hr ? (TABS.find(t => t[0] === UI.tab) || [])[3] : "", show = !!me;
+  if (g) UI.last[g] = UI.tab;
   $("tabs").innerHTML = !show ? "" : !UI.hr ? TABS.filter(t => !t[2]).map(btn).join("")
-    : TABS.filter(t => !t[3]).map(btn).join("") + `<button data-tab="${adm ? UI.tab : UI.admTab || "cat"}" class="${adm ? "on" : ""}">Quản trị</button>`;
-  $("tabs2").classList.toggle("hide", !adm); if (adm) UI.admTab = UI.tab;
-  $("tabs2").innerHTML = adm ? TABS.filter(t => t[3]).map(btn).join("") : "";
+    : TABS.filter(t => !t[3]).map(btn).join("") + Object.keys(GROUPS).map(x => `<button data-tab="${UI.last[x]}" class="${g === x ? "on" : ""}">${GROUPS[x]}</button>`).join("");
+  $("tabs2").classList.toggle("hide", !show || !g);
+  $("tabs2").innerHTML = show && g ? TABS.filter(t => t[3] === g).map(btn).join("") : "";
 }
 // Đang bấm giữ chuột thì hoãn vẽ lại, để nút đang bấm không bị thay mất giữa chừng
 let ptrDown = false, ptrTimer = null, renderWait = false, drawing = false, lastTab = "";
@@ -529,7 +563,7 @@ function render() {
   if (!sb) { $("view").innerHTML = `<div class="card first"><h2>Chưa cấu hình</h2><p class="sub">${esc(setupErr || "Thiếu file config.js (địa chỉ và khoá Supabase).")}</p></div>`; $("hInfo").textContent = ""; return; }
   if (!me) { $("view").innerHTML = loginCard(); $("hInfo").textContent = ""; return; }
   if (!book) { $("view").innerHTML = `<div class="card first"><h2>Đang tải dữ liệu…</h2></div>`; return; }
-  $("hInfo").innerHTML = `Đang mở đặt: <b>${kyText(M.open)}</b> · Hạn nộp: <b style="color:var(--err)">${esc(M.deadline || "–")}</b>${M.locked ? ` · <b style="color:var(--err)">🔒 Đã khoá</b>` : ""} · Cập nhật ${new Date(bookMod).toLocaleTimeString("vi-VN")}`;
+  $("hInfo").innerHTML = `Đang đặt cho: <b>${kyText(M.open)}</b> · Hạn: <b style="color:var(--err)">${esc(M.deadline || "–")}</b>${M.locked ? ` · <b style="color:var(--err)">🔒 Đã khoá</b>` : ""} · Cập nhật ${new Date(bookMod).toLocaleTimeString("vi-VN")}`;
   // giữ con trỏ, chữ đang gõ dở và vị trí cuộn của từng bảng
   const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.key : null;
   const sel = fk && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
@@ -537,7 +571,7 @@ function render() {
   const sy = window.scrollY, same1 = lastTab === UI.tab, scr = same1 ? [...$("view").querySelectorAll(".wrap")].map(w => [w.scrollTop, w.scrollLeft]) : [];
   lastTab = UI.tab;
   drawing = true;
-  $("view").innerHTML = ({ home: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vCat, set: vSet, acc: vAcc, guide: vGuide, ver: vVer })[UI.tab]();
+  $("view").innerHTML = ({ home: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vCat, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
   drawing = false;
   window.scrollTo(0, sy);
   [...$("view").querySelectorAll(".wrap")].forEach((w, i) => { if (scr[i]) { w.scrollTop = scr[i][0]; w.scrollLeft = scr[i][1]; } });
@@ -558,58 +592,57 @@ function inp(s, r, kind, opts = {}) {
 const deptOptions = sel => (UI.hr ? `<option value="">– Chọn phòng –</option>` : "") + M.depts.filter(d => d.name && (UI.hr || d.name === UI.dept)).map(d => `<option${d.name === sel ? " selected" : ""}>${esc(d.name)}</option>`).join("");
 
 function vHome() {
-  let h = `<div class="card"><div class="row">
-    <div><div class="lbl">Đang mở đặt</div><div class="val" style="font-size:20px;color:var(--blue)">${kyText(M.open)}</div></div>
-    <div style="margin-left:30px"><div class="lbl">Hạn nộp</div><div class="val" style="font-size:20px;color:var(--err)">${esc(M.deadline || "–")}</div></div>
-    <div style="margin-left:30px"><div class="lbl">Trạng thái</div><div class="val" style="font-size:16px">${M.locked ? "<span class='tag t-no'>🔒 Đã khoá – cần sửa thì báo HR</span>" : "<span class='tag t-ok'>✏ Đang mở nhập</span>"}</div></div>
-    <div class="grow"></div>
-    <div><div class="lbl">Bạn đặt cho phòng / bộ phận</div><select class="t" data-ui="dept" style="font-size:15px;padding:7px 10px;min-width:260px">${deptOptions(UI.dept)}</select></div>
-    <button class="primary big" data-act="goOrder" ${UI.dept ? "" : "disabled"}>ĐI TỚI PHIẾU ➜</button></div></div>`;
-  if (UI.hr) { const w = warnings(); if (w.length) h += `<div class="card">${w.map(x => `<div class="warnbox">⚠ ${esc(x)}</div>`).join("")}</div>`; }
-  const ds = M.depts.filter(d => d.name).map(d => ({ d, s: deptStatus(d) }));
-  h += `<div class="card"><div class="row"><h3 style="margin:0">Tình trạng các phòng – ${kyText(M.open)}</h3><div class="grow"></div>
-    <span class="muted">Đã điền: <b>${ds.filter(x => x.s.n > 0).length} / ${ds.length}</b> phòng · Báo không đặt: <b>${ds.filter(x => x.s.none).length}</b> · Chưa điền: <b>${ds.filter(x => x.s.cls === "t-no").length}</b> · Đã duyệt: <b>${ds.filter(x => x.d.approved).length}</b></span></div>
-    <div class="wrap" style="margin-top:8px"><table><tr><th class="l">Phòng ban</th><th class="l">Địa chỉ giao</th><th class="l">Người liên hệ</th><th>Số món đã đặt</th><th>Trạng thái</th><th class="l">Người điền</th><th>Đi tới</th><th>Trưởng phòng duyệt${UI.hr ? " (HR đánh dấu)" : ""}</th></tr>`;
+  const ds = M.depts.filter(d => d.name).map(d => ({ d, s: deptStatus(d) })), w = warnings();
+  const wait = ds.reduce((a, { d }) => a + (hasSheet(d.name) ? xList(d.name, M.open).filter(x => x.name && !x.st).length : 0), 0);
+  let h = `<div class="card"><div class="row"><h2 style="margin:0">Đặt hàng cho ${kyText(M.open)}</h2><span class="tag ${M.locked ? "t-no" : "t-ok"}">${M.locked ? "🔒 Đã khoá" : "✏ Đang mở"}</span><span class="muted">Hạn: <b>${esc(M.deadline || "–")}</b></span><div class="grow"></div>
+    <span class="muted">Đã điền: <b>${ds.filter(x => x.s.n + x.s.x > 0).length} / ${ds.length}</b> phòng · Không đặt: <b>${ds.filter(x => x.s.none).length}</b> · Chưa điền: <b>${ds.filter(x => x.s.cls === "t-no").length}</b> · Đã duyệt: <b>${ds.filter(x => x.d.approved).length}</b></span></div>
+    ${M.locked ? `<div class="warnbox">🔒 ${esc(M.lockMsg)} Phòng nộp trễ: mở tay ở Quản trị → Cài đặt.</div>` : ""}${w.map(x => `<div class="warnbox">⚠ ${esc(x)}</div>`).join("")}
+    ${wait ? `<div class="warnbox row">🛒 Có ${wait} hàng ngoài danh mục chờ xử lý <button class="ghost" data-act="goMonth">Xem và xử lý</button></div>` : ""}
+    <div class="wrap" style="margin-top:10px"><table><tr><th class="l">Phòng ban (bấm để mở phiếu)</th><th class="l">Địa chỉ giao</th><th class="l">Người liên hệ</th><th>Số món</th><th>Ngoài danh mục</th><th>Trạng thái</th><th class="l">Người điền</th><th>Trưởng phòng duyệt</th></tr>`;
   for (const { d, s } of ds) {
-    h += `<tr><td class="l"><b>${esc(d.name)}</b></td><td class="l">${esc(d.addr) || "<span style='color:var(--err)'>chưa có</span>"}</td><td class="l">${esc(d.contact)}</td><td>${s.n ?? "–"}</td>
+    h += `<tr><td class="l"><button class="lnk" data-act="goDept" data-d="${esc(d.name)}">${esc(d.name)}</button></td><td class="l">${esc(d.addr) || "<span style='color:var(--err)'>chưa có</span>"}</td><td class="l">${esc(d.contact)}</td><td>${s.n ?? "–"}</td><td>${s.x || ""}</td>
       <td><span class="tag ${s.cls}">${s.st}</span></td><td class="l">${esc(T(hasSheet(d.name) ? V(d.name, "I4") : ""))}</td>
-      <td><button class="ghost" data-act="goDept" data-d="${esc(d.name)}">➜</button></td>
-      <td>${inp(SH.TC, "I" + (12 + d.k), "chk", { on: "Đã duyệt", disabled: !UI.hr })} ${d.approved ? "<span class='tag t-ok'>Đã duyệt</span>" : ""}</td></tr>`;
+      <td>${inp(SH.TC, "I" + (12 + d.k), "chk", { on: "Đã duyệt", disabled: !UI.hr, label: `${d.name}, trưởng phòng đã duyệt` })} ${d.approved ? "<span class='tag t-ok'>Đã duyệt</span>" : ""}</td></tr>`;
   }
-  h += `</table></div></div>`;
-  const g = []; for (let r = 3; r <= 40; r++) { const t = T(book.get(SH.TC, "K" + r)); if (t) g.push(t); }
-  h += `<div class="card guide"><h3 style="margin-top:0">Hướng dẫn nhanh</h3>
-    <p><b>Đại diện phòng:</b> đăng nhập là vào thẳng phiếu của phòng, ghi tên Người điền, nhập số lượng vào cột tháng đang mở (màu vàng), trang <b>tự lưu</b> (góc trên báo “Đã tự lưu”). Cả tháng không cần gì thì bấm <b>Tháng này không đặt</b>. Tháng đang mở tự theo tháng hiện tại và tự khoá sau ngày ${M.lockDay}. Cần bản Excel để gửi duyệt: bấm <b>Tải phiếu của phòng</b> trong phiếu đặt.</p>
-    <p>Mỗi lần lưu, trang chỉ ghi các ô bạn sửa, nên nhiều phòng dùng cùng lúc không ghi đè nhau. Số của phòng khác tự cập nhật khoảng 10 giây một lần.</p>
-    ${UI.hr ? g.slice(7).map(t => `<p>${esc(t)}</p>`).join("") : ""}</div>`;
-  return h;
+  return h + `</table></div></div>`;
 }
 
+function xSection(s, ro) {
+  const list = xList(s, M.open), used = new Set(list.map(x => x.k)); let free = 0; while (used.has(free)) free++;
+  if (!ro && free < XN) list.push({ k: free, r: xRow(M.open, free), blank: true });
+  let h = `<section class="xs" id="xs"><h3>Hàng ngoài danh mục</h3><p class="sub">Cần món không có trong bảng trên thì ghi ở đây, HR sẽ tìm mua và trả lời ngay tại dòng đó.</p>`;
+  if (!list.length) return h + `<p class="muted">Không có.</p></section>`;
+  h += `<div class="xr xh"><span>Tên hàng, quy cách</span><span>ĐVT</span><span>Số lượng</span><span>Ghi chú hoặc link mẫu</span><span>HR trả lời</span><span></span></div>`;
+  for (const x of list) {
+    const dis = ro || (!!x.st && !UI.hr), f = (c, k, l, ph) => inp(s, c + x.r, k, { label: `Hàng ngoài danh mục, ${l}`, ph, disabled: dis });
+    const miss = x.blank ? "" : !x.name ? "Thiếu tên hàng" : !(N(x.qty) > 0) ? "Thiếu số lượng" : "";
+    h += `<div class="xr">${f("B", "text", "tên hàng", "Ví dụ: Kệ hồ sơ 3 tầng, màu đen")}${f("C", "text", "đơn vị tính", "Cái")}${f("D", "int", "số lượng", "SL")}${f("E", "text", "ghi chú", "Ghi chú, link mẫu")}
+      <span class="xa">${miss ? `<span class="tag t-w">${miss}</span>` : x.blank ? "" : xTag(x.st)}${x.reply ? ` ${esc(x.reply)}` : ""}</span>${x.blank || dis ? "<span></span>" : `<button class="ghost xd" data-act="xDel" data-r="${x.r}" aria-label="Xoá dòng ${esc(x.name)}">Xoá</button>`}</div>`;
+  }
+  return h + `</section>`;
+}
+const xTag = st => `<span class="tag ${st === "Đã đặt" ? "t-ok" : st === "Không đặt được" ? "t-no" : "t-w"}">${esc(st || "Chờ HR xử lý")}</span>`;
+
 function vOrder() {
-  let h = !UI.hr ? "" : `<div class="card"><div class="row"><h2 style="margin:0">Phiếu đặt văn phòng phẩm</h2><div class="grow"></div>
-    <span class="lbl">Phòng ban</span><select class="t" data-ui="dept" style="font-size:15px;padding:6px 10px;min-width:260px;width:auto">${deptOptions(UI.dept)}</select></div></div>`;
-  const d = M.depts.find(x => x.name && x.name === UI.dept);
-  if (!d) return h + `<div class="card"><p class="sub" style="margin:0">${UI.hr ? "Chọn phòng ban ở ô trên." : "Tài khoản của bạn chưa gắn với phòng nào. Báo HR kiểm tra."}</p></div>`;
-  if (!hasSheet(d.name)) return h + `<div class="card"><div class="warnbox">⚠ Phòng “${esc(d.name)}” chưa có sheet trong file. Báo HR tạo (Cài đặt → mục 3 → nút Tạo sheet).</div></div>`;
-  const s = d.name, st = deptStatus(d), canAny = UI.hr, ro = M.locked && !UI.hr;
-  h += `<div class="card">${UI.hr ? "" : `<h2 style="margin-bottom:10px">Phiếu đặt văn phòng phẩm – ${esc(d.name)}</h2>`}<div class="kv">
-    <div><div class="lbl">Địa chỉ giao</div><div class="val">${d.addr ? esc(d.addr) : "<span style='color:var(--err)'>⚠ HR chưa khai báo địa chỉ</span>"}</div></div>
-    <div><div class="lbl">Tháng đang mở</div><div class="val" style="color:#B45309">${kyText(M.open)} · hạn ${esc(M.deadline)}</div></div>
-    <div><div class="lbl">Người điền</div>${inp(s, "I4", "text", { ph: "Gõ họ tên người điền", disabled: ro })}</div>
-    <div><div class="lbl">Ngày cập nhật</div><div class="val">${esc(fmtDate(V(s, "I5"))) || "–"}</div></div>
-    <div><div class="lbl">Số món đã đặt</div><div class="val">${st.n} <span class="tag ${st.cls}">${st.st}</span></div></div></div>
-    ${ro ? `<div class="warnbox" style="margin-top:10px;background:#FDECEA;color:var(--err)">🔒 Đã qua ngày khoá (${M.lockDay}/${String(M.open).padStart(2, "0")}) – không nhập được nữa. Cần sửa thì báo HR.</div>` : ""}
-    ${d.approved ? `<div class="warnbox" style="margin-top:10px">Phiếu tháng này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}
-    <div class="row" style="margin-top:10px">${ro || st.n > 0 ? "" : st.none ? `<span class="tag t-ok">Phòng đã báo: tháng này không đặt</span><button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}<button class="ghost" data-act="dlDept">⬇ Tải phiếu của phòng (Excel)</button><span class="muted">File tải về đã khoá, chỉ để xem, in, gửi duyệt.</span></div></div>`;
+  const d = M.depts.find(x => x.name && x.name === UI.dept), ok = d && hasSheet(d.name), s = ok ? d.name : "";
+  const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
+  if (!ok) return `<div class="card"><div class="row">${UI.hr ? "<h2 style='margin:0'>Phiếu đặt</h2>" : ""}${pick}</div><p class="sub" style="margin:10px 0 0">${d ? `⚠ Phòng “${esc(d.name)}” chưa có phiếu. Báo HR kiểm tra Cài đặt, mục 3.` : UI.hr ? "Chọn phòng ban để mở phiếu." : "Tài khoản của bạn chưa gắn với phòng nào. Báo HR kiểm tra."}</p></div>`;
+  const st = deptStatus(d), canAny = UI.hr, ro = M.locked && !UI.hr;
+  let h = `<div class="card"><div class="row ohead">${pick}<span class="tag ${st.cls}">${st.st}${st.n + st.x > 0 ? `: ${st.n} món${st.x ? ` + ${st.x} ngoài danh mục` : ""}` : ""}</span><div class="grow"></div>
+      ${ro || st.n + st.x > 0 ? "" : st.none ? `<button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}<button class="ghost" data-act="dlDept" title="File tải về đã khoá, để xem, in, gửi duyệt">⬇ Tải phiếu (Excel)</button></div>
+    <div class="row oinf"><span>Đặt cho <b style="color:#B45309">${kyText(M.open)}</b></span><span>Hạn <b>${esc(M.deadline)}</b></span><span>Giao tới <b>${d.addr ? esc(d.addr) : "<span style='color:var(--err)'>HR chưa khai báo</span>"}</b></span>
+      <label>Người điền ${inp(s, "I4", "text", { ph: "Gõ họ tên", disabled: ro, w: "190px" })}</label></div>
+    ${ro ? `<div class="warnbox" style="background:#FDECEA;color:var(--err)">🔒 ${esc(M.lockMsg)} Cần sửa thì báo HR.</div>` : ""}
+    ${d.approved ? `<div class="warnbox">Phiếu này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}`;
   const groups = [...new Set(M.items.filter(it => it.code).map(it => it.group))];
   const hasPrev = M.open > 1 && M.items.some(it => M.Q[s][it.i * 12 + M.open - 2] > 0);
   const mos = Array.from({ length: 12 }, (_, i) => i + 1).filter(m => UI.months12 || m === M.open || (m === M.open - 1 && hasPrev));   // mặc định: 1 cột đặt; tháng trước chỉ để xem, hiện khi có số
-  h += `<div class="card"><div class="filters">
-    <select data-ui="grp"><option value="">Tất cả nhóm</option>${groups.map(g => `<option${g === UI.grp ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>
-    <input type="text" data-ui="q" data-key="ui-q" placeholder="Tìm tên món / mã món…" value="${esc(UI.q)}">
-    <label><input type="checkbox" data-ui="only"${UI.only ? " checked" : ""}> Chỉ món đã đặt tháng này</label>
+  h += `<div class="filters">
+    <input type="text" data-ui="q" data-key="ui-q" aria-label="Tìm món" placeholder="Tìm tên món / mã món…" value="${esc(UI.q)}">
+    <select data-ui="grp" aria-label="Nhóm hàng"><option value="">Tất cả nhóm</option>${groups.map(g => `<option${g === UI.grp ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>
+    <label><input type="checkbox" data-ui="only"${UI.only ? " checked" : ""}> Chỉ món đã đặt</label>
     <label class="only12"><input type="checkbox" data-ui="months12"${UI.months12 ? " checked" : ""}> Hiện cả 12 tháng</label>
-    <span class="muted">Chỉ nhập vào cột <b style="color:#B45309">Đặt T${M.open}</b> (màu vàng), số nguyên từ 0 đến 9999, bấm Enter để xuống món kế. ${canAny ? "HR cần sửa tháng khác: tick Hiện cả 12 tháng." : (M.locked ? "Đã khoá." : `Nhập được đến hết ${esc(M.deadline)}.`) + " Tháng cũ không sửa được – cần sửa thì báo HR."}</span></div>
+    <div class="grow"></div>${ro ? "" : `<button class="ghost" data-act="xGo">+ Hàng ngoài danh mục</button>`}</div>
     <div class="wrap otw"><table class="ot"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l">Tên món</th><th>ĐVT</th>${mos.map(m => `<th class="${m === M.open ? "cur" : ""}"${m === M.open ? "" : ` title="Số đã đặt tháng ${m}"`}>${m === M.open ? "Đặt T" + m : UI.months12 ? "T" + m : "Đã đặt T" + m}</th>`).join("")}<th class="l">Ghi chú</th></tr>`;
   const q = fold(UI.q.trim()); let k = 0;
   for (const it of M.items) {
@@ -629,8 +662,18 @@ function vOrder() {
     }
     h += `<td class="l nt">${inp(s, "R" + r, "text", { disabled: ro, label: `${it.name}, ghi chú`, ph: "Ghi chú" })}</td></tr>`;
   }
-  if (!k) h += `<tr><td colspan="${6 + mos.length}" class="muted empty">Không có món nào.</td></tr>`;
-  return h + `</table></div></div>`;
+  if (!k) h += `<tr><td colspan="${6 + mos.length}" class="muted empty">${q && !ro ? `Không có “${esc(UI.q.trim())}” trong danh mục. <button class="ghost" data-act="xGo" data-fill="1">Ghi vào hàng ngoài danh mục</button>` : "Không có món nào."}</td></tr>`;
+  return h + `</table></div>${xSection(s, ro)}</div>`;
+}
+
+// HR: hàng ngoài danh mục của mọi phòng trong tháng
+function xMonth(mo) {
+  const rows = M.depts.filter(d => d.name && hasSheet(d.name)).flatMap(d => xList(d.name, mo).map(x => ({ d, x })));
+  if (!rows.length) return "";
+  return `<div class="card"><h3 style="margin-top:0">Hàng ngoài danh mục (${rows.length})</h3><p class="sub">Các phòng thấy trạng thái và câu trả lời ngay trên phiếu của mình. Không tính vào tổng tiền và phiếu nhà cung cấp.</p>
+    <div class="wrap"><table class="xm"><tr><th class="l">Phòng ban</th><th class="l">Giao tới</th><th class="l">Tên hàng, quy cách</th><th>ĐVT</th><th>SL</th><th class="l">Ghi chú của phòng</th><th>Xử lý</th><th class="l">Trả lời phòng</th></tr>
+    ${rows.map(({ d, x }) => `<tr><td class="l">${esc(d.name)}</td><td class="l">${esc(d.addr)}</td><td class="l"><b>${esc(x.name) || "<span class='tag t-w'>Thiếu tên hàng</span>"}</b></td><td>${esc(x.unit)}</td><td><b>${N(x.qty) > 0 ? esc(x.qty) : "<span class='tag t-w'>Thiếu</span>"}</b></td><td class="l">${/^https?:\/\/\S+$/i.test(x.note) ? `<a href="${esc(x.note)}" target="_blank" rel="noopener noreferrer">${esc(x.note)}</a>` : esc(x.note)}</td>
+      <td>${inp(d.name, "F" + x.r, "sel", { list: XST, label: `${x.name}, xử lý` })}</td><td>${inp(d.name, "G" + x.r, "text", { ph: "Giá, ngày có hàng…", label: `${x.name}, trả lời phòng` })}</td></tr>`).join("")}</table></div></div>`;
 }
 
 function monthSelect() { return `<select class="t" style="width:auto" data-ui="vm">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === (UI.vm || M.open) ? " selected" : ""}>${kyText(i + 1)}${i + 1 === M.open ? " (đang mở)" : ""}</option>`).join("")}</select>`; }
@@ -640,7 +683,7 @@ function vMonth() {
   const tot = mc.rows.reduce((s, r) => s + r.amount, 0);
   let h = `<div class="card"><div class="row"><h2 style="margin:0">Tổng hợp theo tháng</h2><div class="grow"></div>${monthSelect()}
     <label class="muted"><input type="checkbox" data-ui="monthOnly"${UI.monthOnly ? " checked" : ""}> Chỉ món có đặt</label><button class="ghost noprint" data-act="print">In</button></div>
-    <p class="sub" style="margin:6px 0 0">Tự tính. Cột theo địa chỉ giao, rồi theo từng phòng (dùng để phát hàng). Tổng tiền: <b>${money(tot)}đ</b>${mc.unassigned > 0 ? ` · <span style="color:var(--err);font-weight:700">Số lượng chưa gán địa chỉ: ${mc.unassigned}</span>` : ""}</p></div>
+    <p class="sub" style="margin:6px 0 0">Tự tính. Cột theo địa chỉ giao, rồi theo từng phòng (dùng để phát hàng). Tổng tiền: <b>${money(tot)}đ</b>${mc.unassigned > 0 ? ` · <span style="color:var(--err);font-weight:700">Số lượng chưa gán địa chỉ: ${mc.unassigned}</span>` : ""}</p></div>${xMonth(mo)}
     <div class="wrap"><table class="mon"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l nm">Tên món</th><th>ĐVT</th><th class="l ncc">Nhà cung cấp</th><th>Đơn giá</th><th>TỔNG SL</th><th>Thành tiền</th>
     ${A.map(a => `<th class="d" style="background:#1E6FD9">${esc(a.name)}</th>`).join("")}${mc.deps.map(d => `<th class="d" style="background:#0F52BA" title="${esc(d.addr)}">${esc(d.name)}</th>`).join("")}</tr>`;
   rows.forEach((r, n) => {
@@ -775,11 +818,11 @@ function vSet() {
   const c = (r, k, o) => inp(SH.CD, r, k, o);
   const months = Array.from({ length: 12 }, (_, i) => String(i + 1));
   let h = `<div class="card"><div class="row"><h3 style="margin:0">Nhập dữ liệu từ file Excel</h3><div class="grow"></div><label class="ghost" style="cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:8px">Chọn file Dat_VPP_2027.xlsx… <input type="file" id="impFile" accept=".xlsx" style="display:none"></label></div><p class="sub" style="margin:6px 0 0">Dùng 1 lần khi chuyển từ file Excel sang web (hoặc khôi phục). Trang chép Cài đặt, Danh mục, số đặt của các phòng, dấu Đã duyệt, số đã chốt; ô trùng sẽ bị ghi đè.</p></div>`;
-  h += `<div class="card"><h2>Cài đặt</h2>` + (M.auto ? `<p class="sub">Tháng đang mở tự theo tháng hiện tại. Các phòng nhập được đến hết ngày khoá, sau đó tự khoá. Phòng nộp trễ: chọn tháng ở ô “HR mở tay” để mở lại, xong thì xoá (chọn ô trống).</p>
-    <div class="row"><div><div class="lbl">Năm</div>${c("B3", "num", { w: "90px" })}</div>
+  h += `<div class="card"><h2>Cài đặt</h2>` + (M.auto ? `<p class="sub">Từ ngày 1 đến ngày khoá của tháng này, các phòng đặt hàng cho <b>tháng sau</b>; qua ngày khoá thì tự khoá. Phòng nộp trễ: chọn tháng cần đặt ở ô “HR mở tay” để mở lại, xong thì chọn ô trống.</p>
+    <div class="row"><div><div class="lbl">Năm nhận hàng</div>${c("B3", "num", { w: "90px" })}</div>
     <div><div class="lbl">Ngày khoá hằng tháng</div>${c("I3", "day", { w: "70px" })}</div>
     <div><div class="lbl">HR mở tay tháng (trống = tự động)</div>${c("I4", "sel", { list: months })}</div>
-    <div style="margin-left:20px"><div class="lbl">Tháng đang mở</div><div class="val">${kyText(M.open)}</div></div>
+    <div style="margin-left:20px"><div class="lbl">Đang đặt cho</div><div class="val">${kyText(M.open)}</div></div>
     <div><div class="lbl">Hạn nộp</div><div class="val">${esc(M.deadline)}</div></div>
     <div><div class="lbl">Trạng thái</div><div class="val">${M.locked ? "🔒 Đã khoá" : "✏ Đang mở"}</div></div></div></div>`
     : `<p class="sub">Mỗi tháng HR đổi 2 ô: Tháng đang mở và Hạn nộp.</p>
@@ -810,22 +853,23 @@ function sheetText(s, from) {
 function vGuide() {
   let h = `<div class="card guide"><h2>Hướng dẫn</h2>
     <h3>Đại diện phòng ban</h3>
-    <p>1. HR thêm email của bạn vào danh sách là có tài khoản. Mở trang, nhập email và mật khẩu mặc định HR gửi, bấm <b>Đăng nhập</b>, rồi bấm <b>Đổi mật khẩu</b> để đặt mật khẩu riêng.</p>
-    <p>2. Vào <b>Phiếu đặt của phòng</b>. Ghi tên Người điền, nhập số lượng vào cột tháng đang mở (màu vàng). Bấm Enter để xuống món kế. Món không đặt thì để trống. Cả tháng không cần gì thì bấm <b>Tháng này không đặt</b> để HR biết phòng không quên. Ô viền cam = vừa sửa, đang chờ tự lưu.</p>
-    <p>3. Không cần bấm lưu: sửa xong khoảng 1–2 giây trang tự lưu, góc trên báo <b>“✔ Đã tự lưu lúc …”</b>. Nếu báo “Chưa lưu được” thì đừng đóng trang, trang tự thử lại.</p>
-    <p>4. Cần bản Excel để gửi trưởng phòng duyệt: bấm <b>Tải phiếu của phòng (Excel)</b>. Tháng đang mở tự khoá sau ngày ${M.lockDay}; cần sửa sau đó thì báo HR.</p>
-    <p>Quên mật khẩu: ở trang đăng nhập nhập email, bấm <b>Quên mật khẩu?</b>, mở email và bấm link. Đổi mật khẩu: nút <b>Đổi mật khẩu</b> ở góc trên.</p></div>`;
+    <p>1. Đăng nhập bằng email và mật khẩu HR gửi, rồi bấm <b>Đổi mật khẩu</b> để đặt mật khẩu riêng.</p>
+    <p>2. Từ <b>ngày 1 đến hết ngày ${M.lockDay}</b> hằng tháng: đặt hàng cho <b>tháng sau</b>. Ví dụ từ 01/12 đến ${M.lockDay}/12 đặt cho tháng 01.</p>
+    <p>3. Ghi tên Người điền, nhập số lượng vào cột màu vàng, bấm Enter để xuống món kế. Món không đặt thì để trống. Không cần gì thì bấm <b>Tháng này không đặt</b>.</p>
+    <p>4. Món không có trong danh mục: ghi vào phần <b>Hàng ngoài danh mục</b> ở cuối phiếu. HR trả lời ngay tại dòng đó.</p>
+    <p>5. Trang tự lưu, góc trên báo <b>“✔ Đã tự lưu lúc …”</b>. Nếu báo “Chưa lưu được” thì đừng đóng trang.</p>
+    <p>6. Cần trưởng phòng duyệt: bấm <b>Tải phiếu (Excel)</b> để gửi. Quá hạn mà cần sửa thì báo HR.</p></div>`;
   if (!UI.hr) return h;
-  h += `<div class="card guide"><h3 style="margin-top:0">Hướng dẫn cho HR (nội dung sheet Hướng dẫn HR)</h3>`;
-  for (const row of sheetText(SH.HD, 3)) {
-    if (row.length === 1) { const t = T(row[0]); h += /^\d+\.\s/.test(t) ? `<h3>${esc(t)}</h3>` : `<p>${esc(t)}</p>`; }
-    else h += `<p>${row.map(v => esc(T(v))).join(" · ")}</p>`;
-  }
-  return h + `</div>`;
-}
-function vVer() {
   const rows = sheetText(SH.PB, 5);
-  return `<div class="card"><h2>Phiên bản & nhật ký thay đổi</h2><table><tr><th>Phiên bản</th><th>Ngày</th><th class="l">Thay đổi</th></tr>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(fmtDate(r[1]))}</td><td class="l">${esc(r[2] ?? "")}</td></tr>`).join("")}</table></div>`;
+  h += `<div class="card guide"><h3 style="margin-top:0">HR</h3>
+    <p>• <b>Ngày 1:</b> đợt mới tự mở. Ở Trang chủ, bỏ dấu Đã duyệt của đợt trước.</p>
+    <p>• <b>Trước ngày ${M.lockDay}:</b> xem Trang chủ, nhắc phòng chưa điền, đánh dấu phòng đã được trưởng phòng duyệt.</p>
+    <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Vào <b>Tổng hợp</b> để rà số lượng, xử lý hàng ngoài danh mục, rồi <b>Phiếu giao & xuất phiếu</b> để tải phiếu cho từng nhà cung cấp.</p>
+    <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào Tổng hợp → <b>Cả năm</b>, bấm Chốt tháng.</p>
+    <p>• Phòng nộp trễ: Quản trị → Cài đặt, chọn tháng ở ô “HR mở tay”. Xong thì chọn ô trống.</p>
+    <p>• Món không dùng nữa: Danh mục → chọn <b>Ngưng</b>, không xoá dòng. Hàng ngoài danh mục đặt thường xuyên thì thêm vào Danh mục.</p>
+    ${rows.length ? `<details style="margin-top:12px"><summary>Nhật ký phiên bản (từ file Excel)</summary><table style="margin-top:8px"><tr><th>Phiên bản</th><th>Ngày</th><th class="l">Thay đổi</th></tr>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(fmtDate(r[1]))}</td><td class="l">${esc(r[2] ?? "")}</td></tr>`).join("")}</table></details>` : ""}</div>`;
+  return h;
 }
 
 // ======================= SỬA / LƯU =======================
@@ -848,8 +892,8 @@ function commitInput(el) {
   const s = el.dataset.s, r = el.dataset.r, k = el.dataset.k;
   if (!UI.hr) {     // không đăng nhập: chỉ sửa phiếu của phòng mình, tháng đang mở, trước ngày khoá
     const col = colIdx(r), row = +r.replace(/^[A-Z]+/, "");
-    const okCell = s === UI.dept && M.between.includes(s) && (r === "I4" || (row >= DP0 && (col === 5 + M.open || col === 18)));
-    if (!okCell || M.locked) { say("err", M.locked ? "Đã khoá – không nhập được nữa. Cần sửa thì báo HR." : "Bạn chỉ sửa được phiếu của phòng mình, ở cột tháng đang mở."); render(); return; }
+    const okCell = s === UI.dept && M.between.includes(s) && (r === "I4" || (row >= DP0 && row < DP0 + N_ITEM && (col === 5 + M.open || col === 18)) || (row >= xRow(M.open, 0) && row < xRow(M.open, XN) && col >= 2 && col <= 5));
+    if (!okCell || M.locked) { say("err", M.locked ? M.lockMsg + " Cần sửa thì báo HR." : "Bạn chỉ sửa được phiếu của phòng mình, ở đợt đang mở."); render(); return; }
   }
   let v;
   if (k === "chk") v = el.checked ? el.dataset.on : null;
@@ -965,7 +1009,7 @@ async function save() {
     if (/row-level security|permission denied|42501/i.test(m + (e && e.code))) {
       edits.clear(); saveFail = false;
       try { await loadAll(); } catch { }
-      say("err", "Không lưu được: tháng này đã khoá hoặc bạn không có quyền sửa ô này. Trang đã tải lại số trên hệ thống. Cần sửa thì báo HR.");
+      say("err", "Không lưu được: đợt này đã khoá hoặc bạn không có quyền sửa ô này. Trang đã tải lại số trên hệ thống. Cần sửa thì báo HR.");
     } else if (/JWT|session|not authenticated/i.test(m)) {
       saveFail = true; say("err", "Phiên đăng nhập đã hết. Đừng đóng trang: mở thẻ mới, đăng nhập lại, rồi quay lại thẻ này – trang tự lưu tiếp.");
     } else {
@@ -1066,16 +1110,17 @@ async function slipWorkbook(d, ncc, addrList) {
 // ---- phiếu đặt của 1 phòng (tải xuống) ----
 function deptBook(d) {
   const s = d.name, mo = M.open, q = M.Q[s], a = M.addrs.find(x => x.name === d.addr) || {};
-  const list = M.items.filter(it => (it.code || it.name) && q[it.i * 12 + mo - 1] > 0);
+  const list = M.items.filter(it => (it.code || it.name) && q[it.i * 12 + mo - 1] > 0).map(it => ({ ...it, n: q[it.i * 12 + mo - 1], nt: T(V(s, "R" + (DP0 + it.i))) }))
+    .concat(xList(s, mo).filter(xOk).map(x => ({ code: "–", group: "Ngoài danh mục", name: x.name, unit: x.unit, n: N(x.qty), price: 0, nt: x.note })));
   const rows = {}, merges = [], put = (r, c, v, st) => { (rows[r] = rows[r] || []).push({ c, v, s: st }); };
   put(1, 1, "PHIẾU ĐẶT VĂN PHÒNG PHẨM – " + s, 1); merges.push("A1:I1");
   [["Phòng ban:", s], ["Tháng:", kyText(mo)], ["Địa chỉ giao:", a.full ? `${d.addr} – ${a.full}` : (d.addr || "")], ["Người điền:", T(V(s, "I4"))], ["Ngày cập nhật:", fmtDate(V(s, "I5"))]]
     .forEach(([l, v], i) => { const r = 3 + i; put(r, 2, l, 2); put(r, 3, v, 3); for (let c = 4; c <= 9; c++) put(r, c, null, 3); merges.push(`C${r}:I${r}`); });
-  let total = 0; list.forEach(it => total += q[it.i * 12 + mo - 1] * it.price);
+  let total = 0; list.forEach(it => total += it.n * it.price);
   put(9, 2, "Số món:", 2); put(9, 3, list.length, 3); put(9, 4, null, 3); merges.push("C9:D9");
   put(9, 7, "Tổng tiền (gồm VAT):", 2); put(9, 8, total, 10); put(9, 9, null, 10); merges.push("H9:I9");
   ["STT", "Mã món", "Nhóm", "Tên món", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền", "Ghi chú"].forEach((h, i) => put(11, i + 1, h, 5));
-  list.forEach((it, k) => { const r = 12 + k, n = q[it.i * 12 + mo - 1]; put(r, 1, k + 1, 6); put(r, 2, it.code, 6); put(r, 3, it.group, 7); put(r, 4, it.name, 7); put(r, 5, it.unit, 6); put(r, 6, n, 9); put(r, 7, it.price || null, 8); put(r, 8, n * it.price, 8); put(r, 9, T(V(s, "R" + (DP0 + it.i))) || null, 7); });
+  list.forEach((it, k) => { const r = 12 + k, n = it.n; put(r, 1, k + 1, 6); put(r, 2, it.code, 6); put(r, 3, it.group, 7); put(r, 4, it.name, 7); put(r, 5, it.unit, 6); put(r, 6, n, 9); put(r, 7, it.price || null, 8); put(r, 8, n * it.price || null, 8); put(r, 9, it.nt || null, 7); });
   const sig = 12 + list.length + 1; put(sig, 4, "Người đặt (ký, ghi họ tên)", 11); put(sig, 8, "Trưởng phòng duyệt", 11);
   const last = sig + 3;
   const s1 = { nm: kyText(mo).replace("/", "-"), xml: sheetXml({ widths: [6, 10, 16, 40, 8, 10, 12, 14, 24], rows, merges, heights: { 1: 26, 11: 22, [sig]: 20 }, last, lastCol: 9 }), last, lastCol: 9 };
@@ -1330,17 +1375,27 @@ view.addEventListener("click", async e => {
   else if (a === "accBulk") accBulk();
   else if (a === "accDel") accDel(b.dataset.e);
   else if (a === "accReload") { accList = null; render(); }
-  else if (a === "goOrder") { UI.tab = "order"; render(); window.scrollTo(0, 0); }
+  else if (a === "goMonth") { UI.tab = "month"; UI.vm = 0; render(); window.scrollTo(0, 0); }
   else if (a === "goDept") { if (!UI.hr && b.dataset.d !== UI.dept) return; UI.dept = b.dataset.d; localStorage.setItem("vpp_dept", UI.dept); UI.tab = "order"; render(); window.scrollTo(0, 0); }
   else if (a === "noneSet" || a === "noneUndo") {
     const d = M.depts.find(x => x.name && x.name === UI.dept); if (!d || !hasSheet(d.name) || (M.locked && !UI.hr)) return;
     if (a === "noneSet") {
-      const it = M.items.find(x => x.code && x.status !== "Ngưng"); if (!it || deptStatus(d).n > 0) return;
+      const it = M.items.find(x => x.code && x.status !== "Ngưng"); if (!it || deptStatus(d).n + deptStatus(d).x > 0) return;
       if (!await ask(`Báo ${kyText(M.open)} phòng “${d.name}” không đặt món nào?\nĐổi ý thì cứ nhập số lượng như thường.`)) return;
       setEdit(d.name, MCOL(M.open) + (DP0 + it.i), 0, true);
     } else for (const r of zeroRefs(d.name)) setEdit(d.name, r, null, true);
     rebuild(); render();
   }
+  else if (a === "xGo") {        // sang khu vực hàng ngoài danh mục; nếu vừa tìm không thấy thì điền sẵn tên đang tìm
+    const s = UI.dept, used = new Set(xList(s, M.open).map(x => x.k)); let k = 0; while (used.has(k)) k++;
+    if (k >= XN) { say("warn", `Mỗi đợt ghi tối đa ${XN} hàng ngoài danh mục. Cần thêm thì ghi gộp vào ghi chú.`); return; }
+    const r = xRow(M.open, k), nm = b.dataset.fill ? UI.q.trim() : "";
+    if (nm) { setEdit(s, "B" + r, nm, true); UI.q = ""; rebuild(); }
+    ptrDown = false; render();
+    const el = document.querySelector(`[data-key="${CSS.escape(s + "!" + (nm ? "D" : "B") + r)}"]`);
+    if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
+  }
+  else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
   else if (a === "pgSel") { UI.pgSel = [b.dataset.n, b.dataset.a]; render(); }
   else if (a === "pgClose") { UI.pgSel = null; render(); }

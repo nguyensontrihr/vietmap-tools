@@ -11004,7 +11004,7 @@ WB.t = new URLSearchParams(location.search).get("t"); if (!WB.TOOLS[WB.t]) WB.t 
 // [cột trong SQL, tiêu đề trong Excel / Google Sheet] – giữ đúng thứ tự cột A, B, C… của file Excel
 WB.COT = [["vung", "MÃ VÙNG"], ["msnv", "MSNV"], ["ho_ten", "Họ và tên"], ["van_phong", "Văn phòng"], ["bu", "BU"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["chuc_danh", "Chức danh"],
   ["email", "Email Công ty"], ["title", "Title"], ["quan_ly", "Quản lý trực tiếp"], ["email_quan_ly", "Email Line Manager"], ["gioi_tinh", "Giới tính"], ["dien_thoai", "PHONE NUMBER"],
-  ["ngay_nhan_viec", "NGÀY NHẬN VIỆC"], ["ket_thuc_thu_viec", "NGÀY KẾT THÚC THỬ VIỆC"], ["lo_trinh", "LỘ TRÌNH ĐÀO TẠO"], ["odoo", "Upload Odoo"], ["qr_chu_ky", "QR / Chữ ký"], ["the_nv", "Thẻ nhân viên"]];
+  ["ngay_nhan_viec", "NGÀY NHẬN VIỆC"], ["ket_thuc_thu_viec", "NGÀY KẾT THÚC THỬ VIỆC"], ["lo_trinh", "LỘ TRÌNH ĐÀO TẠO"], ["odoo", "Upload Odoo"], ["qr_chu_ky", "QR / Chữ ký"], ["the_nv", "Thẻ nhân viên"], ["vp_lam_viec", "Văn phòng làm việc"]];
 WB.RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const wbEl = id => document.getElementById(id);
 const wbErr = e => { const m = e && e.message || String(e); return /duplicate key|unique/i.test(m) ? "Email này đã có trong danh sách." : /email/i.test(m) && /check/i.test(m) ? "Email không hợp lệ." : /fetch|network/i.test(m) ? "Mất mạng, thử lại sau." : /row-level|permission/i.test(m) ? "Chỉ HR được sửa." : m; };
@@ -11156,7 +11156,7 @@ async function wbCuaToi() {
   s.innerHTML = `<h3>Đổi thông tin</h3><p>${!cuoi ? "Họ tên, chức danh, số điện thoại… sai thì gửi yêu cầu, HR duyệt xong chữ ký, QR và thẻ sẽ đổi theo." : cuoi.status === "cho" ? `Bạn đã gửi yêu cầu lúc ${gio(cuoi.created_at)}, đang chờ HR duyệt.` : cuoi.status === "xong" ? `Yêu cầu gửi lúc ${gio(cuoi.created_at)} đã được HR cập nhật.` : `Yêu cầu gửi lúc ${gio(cuoi.created_at)} HR chưa duyệt. Hỏi HR nếu cần.`}</p>`;
   const b = document.createElement("button"); b.type = "button"; b.className = "vm-btn vm-btn-primary"; b.textContent = "Yêu cầu đổi thông tin"; b.onclick = () => wbYeuCau(data); s.appendChild(b); box.appendChild(s);
 }
-WB.RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
+WB.RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "VP làm việc"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
 function wbYeuCau(r) {
   const html = `<p>Sửa ô cần đổi rồi bấm Gửi. HR duyệt xong mới cập nhật.</p><div class="wb-grid">${WB.RQF.map(([k, t]) => `<label>${t}<input name="${k}" value="${vmEsc(r[k] || "")}" autocomplete="off"></label>`).join("")}</div>
     <label class="wb-note">Ghi chú cho HR<textarea name="note" rows="2" maxlength="500"></textarea></label>`;

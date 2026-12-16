@@ -833,6 +833,7 @@ body:not(.t-card) .vm-sources { grid-template-columns:1fr; }
 body:not(.hr) .wb-hr { display:none; }
 @media (max-width:700px) { .vm-src { flex-wrap:wrap; } .vm-src-main { flex:1 1 220px !important; } .vm-src-actions { flex-wrap:wrap; width:100%; } }
 .wb-card-cv { display:block; width:280px; max-width:100%; height:auto; border:1px solid #CBD5E1; border-radius:8px; }
+.wb-note { display:block; margin-top:12px; font-size:12px; color:#475569; font-weight:600; } .wb-note textarea { display:block; width:100%; margin-top:3px; padding:7px 9px; font:inherit; font-size:13.5px; font-weight:400; border:1px solid #CBD5E1; border-radius:7px; }
 </style>
 <script src="config.js"></script>
 <script src="supabase.js"></script>
@@ -1171,7 +1172,7 @@ body:not(.hr) .wb-hr { display:none; }
       <div class="vm-card">
         <div class="vm-card-head">
           <div>
-            <div class="vm-card-title">1. Ba folder ảnh</div>
+            <div class="vm-card-title">1. Folder ảnh</div>
             <div class="vm-muted">Chọn một lần, trình duyệt sẽ nhớ (chọn <b>"Cho phép mỗi lần truy cập"</b>). Folder 3 cũng là folder Tools lấy ảnh làm thẻ.</div>
           </div>
           <button type="button" class="vm-btn vm-btn-sm vm-btn-primary" id="vmPipePermBtn" style="display:none" onclick="vmPipeGrant()">🔓 Cấp quyền ghi</button>
@@ -1182,6 +1183,7 @@ body:not(.hr) .wb-hr { display:none; }
           <label><input type="checkbox" id="vmPipeOptTone" checked onchange="vmPipeSetOpt('tone', this.checked)"> Cân sáng &amp; màu nhẹ (không làm mịn da, không làm nét)</label>
           <label><input type="checkbox" id="vmPipeOptAi" checked onchange="vmPipeSetOpt('ai', this.checked)"> AI nâng nét ảnh nhỏ lên 1200px (sau khi cắt khung còn dưới 1200px)</label>
           <label><input type="checkbox" id="vmPipeOptWhite" onchange="vmPipeSetOpt('white', this.checked)"> Thay nền trắng (AI tách nền, chạy trên máy) — mặc định tắt: giữ nền ảnh gốc. Nên xem lại ảnh có nền phức tạp</label>
+          <label><input type="checkbox" id="vmPipeOptArchive" checked onchange="vmPipeSetOpt('archive', this.checked)"> Xử lý xong thì chuyển ảnh nguồn vào folder 4 – Bảo lưu (giữ tên file cũ). Tắt: xoá khỏi Source như trước (bản gốc vẫn có ở folder 2)</label>
         </div>
       </div>
       <div class="vm-card">
@@ -1199,7 +1201,7 @@ body:not(.hr) .wb-hr { display:none; }
       <div class="vm-card-head">
         <div>
           <div class="vm-card-title">3. Ảnh chờ xử lý trong Source <span class="vm-tab-count" id="vmPipeCount">0</span></div>
-          <div class="vm-muted">Xử lý xong: bản gốc chép sang folder 2, bản PNG đã xử lý ghi vào folder 3, rồi xoá khỏi Source.</div>
+          <div class="vm-muted">Xử lý xong: bản gốc chép sang folder 2, bản PNG đã xử lý ghi vào folder 3, ảnh nguồn chuyển vào folder 4 – Bảo lưu (tắt tuỳ chọn thì xoá khỏi Source).</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" class="vm-btn vm-btn-sm" onclick="vmPipeScan()">🔄 Quét Source</button>
@@ -8103,7 +8105,7 @@ function vmShowTab(tab) {
 // Mọi ảnh thả / dán vào đều lưu vào Source trước. Xử lý: chép bản gốc sang (2), ghi bản đã cắt khung + cân sáng nhẹ (PNG)
 // sang (3), rồi xoá khỏi Source. Trùng tên tự thêm (1), (2)… -> một người có thể có nhiều ảnh, chọn ảnh trong khung chỉnh thẻ.
 // ==========================================================================
-var VM_PIPE = { src: null, orig: null, perm: { src: false, orig: false, out: false }, ready: false, items: [], done: [], busy: false, opts: { crop: true, tone: true, ai: true, white: false }, stop: false };
+var VM_PIPE = { src: null, orig: null, arch: null, perm: { src: false, orig: false, out: false, arch: false }, ready: false, items: [], done: [], busy: false, opts: { crop: true, tone: true, ai: true, white: false, archive: true }, stop: false };
 var VM_PIPE_BYPASS = false;
 const VM_PIPE_OPTS_KEY = "vm_pipe_opts_v91";
 try { Object.assign(VM_PIPE.opts, JSON.parse(localStorage.getItem(VM_PIPE_OPTS_KEY) || "{}") || {}); } catch (e) {}
@@ -8126,6 +8128,7 @@ async function vmPipeInit() {
   try {
     if (!VM_PIPE.src) VM_PIPE.src = await vmHandleStore("get", "pipe_source");
     if (!VM_PIPE.orig) VM_PIPE.orig = await vmHandleStore("get", "pipe_orig");
+    if (!VM_PIPE.arch) VM_PIPE.arch = await vmHandleStore("get", "pipe_archive");
     if (!VM_PHOTO_DIR_HANDLE) VM_PHOTO_DIR_HANDLE = await vmHandleStore("get", "photo_folder");
   } catch (e) {}
   return vmPipeCheck();
@@ -8135,7 +8138,8 @@ async function vmPipeCheck() {
   VM_PIPE.perm = {
     src: await vmPipePerm(VM_PIPE.src, false),
     orig: await vmPipePerm(VM_PIPE.orig, false),
-    out: await vmPipePerm(VM_PHOTO_DIR_HANDLE, false)
+    out: await vmPipePerm(VM_PHOTO_DIR_HANDLE, false),
+    arch: await vmPipePerm(VM_PIPE.arch, false)
   };
   VM_PIPE.ready = Boolean(VM_PIPE.perm.src && VM_PIPE.perm.orig && VM_PIPE.perm.out);
   vmPipeRenderFolders();
@@ -8146,7 +8150,7 @@ function vmPipeHandles() { return [["src", VM_PIPE.src], ["orig", VM_PIPE.orig],
 
 // Xin quyền ghi cho folder đầu tiên còn thiếu (mỗi lần bấm một hộp thoại của trình duyệt)
 async function vmPipeGrant() {
-  for (const [k, h] of vmPipeHandles()) {
+  for (const [k, h] of [...vmPipeHandles(), ["arch", VM_PIPE.arch]]) {
     if (h && !VM_PIPE.perm[k]) { await vmPipePerm(h, true); break; }
   }
   await vmPipeCheck();
@@ -8160,11 +8164,11 @@ async function vmPipePick(which) {
     h = await window.showDirectoryPicker({ mode: "readwrite", id: which === "out" ? "vm-photo-folder" : "vm-pipe-" + which });
   } catch (e) { if (e && e.name !== "AbortError") showToast("⚠️ " + (e.message || e)); return; }
   if (!h) return;
-  for (const [k, other] of vmPipeHandles()) {
+  for (const [k, other] of [...vmPipeHandles(), ["arch", VM_PIPE.arch]]) {
     if (k === which || !other) continue;
     let same = false;
     try { same = await h.isSameEntry(other); } catch (e) {}
-    if (same) { showToast("⚠️ Ba folder phải khác nhau. Folder này đang được dùng cho mục khác."); return; }
+    if (same) { showToast("⚠️ Các folder phải khác nhau. Folder này đang được dùng cho mục khác."); return; }
   }
   if (which === "out") {
     VM_PHOTO_DIR_HANDLE = h;
@@ -8173,7 +8177,7 @@ async function vmPipePick(which) {
     rescanLinkedPhotoFolder(true);
   } else {
     VM_PIPE[which] = h;
-    await vmHandleStore("put", which === "src" ? "pipe_source" : "pipe_orig", h);
+    await vmHandleStore("put", which === "src" ? "pipe_source" : which === "arch" ? "pipe_archive" : "pipe_orig", h);
   }
   await vmPipeCheck();
   if (which === "src") vmPipeScan();
@@ -8185,7 +8189,8 @@ function vmPipeRenderFolders() {
   const rows = [
     ["src", "1. Ảnh nguồn (Source)", "Mọi ảnh thả / dán vào đều lưu ở đây chờ xử lý", VM_PIPE.src, "261201 kết nối tool - ảnh nguồn"],
     ["orig", "2. Ảnh gốc (lưu trữ)", "Bản gốc không chỉnh, đặt tên theo email", VM_PIPE.orig, "261201 kết nối tool - ảnh gốc"],
-    ["out", "3. Ảnh đã xử lý (Tools dùng)", "Folder ảnh Tools lấy để làm thẻ", VM_PHOTO_DIR_HANDLE, "261201 kết nối tool - ảnh thẻ nhân viên"]
+    ["out", "3. Ảnh đã xử lý (Tools dùng)", "Folder ảnh Tools lấy để làm thẻ", VM_PHOTO_DIR_HANDLE, "261201 kết nối tool - ảnh thẻ nhân viên"],
+    ["arch", "4. Bảo lưu ảnh nguồn (tuỳ chọn)", "Ảnh nguồn đã xử lý chuyển vào đây, giữ tên file cũ. Chưa chọn: dùng folder con \"Bảo lưu\" trong folder 1", VM_PIPE.arch, "Source\\Bảo lưu"]
   ];
   el.innerHTML = rows.map(([k, t, d, h, hint]) => {
     const ok = VM_PIPE.perm[k];
@@ -8194,7 +8199,7 @@ function vmPipeRenderFolders() {
       : `<span class="vm-pipe-st warn">📁 ${vmEscHtml(h.name)} · cần cấp quyền ghi</span>`;
     return `<div class="vm-pipe-frow"><div><b>${t}</b><div class="vm-muted" style="font-size:12px;">${d}</div></div>${st}<button type="button" class="vm-btn vm-btn-sm" onclick="vmPipePick('${k}')">${h ? "Đổi" : "Chọn folder"}</button></div>`;
   }).join("");
-  const needPerm = vmPipeHandles().some(([k, h]) => h && !VM_PIPE.perm[k]);
+  const needPerm = [...vmPipeHandles(), ["arch", VM_PIPE.arch]].some(([k, h]) => h && !VM_PIPE.perm[k]);
   const pb = document.getElementById("vmPipePermBtn");
   if (pb) pb.style.display = needPerm ? "" : "none";
   const oc = document.getElementById("vmPipeOptCrop"), ot = document.getElementById("vmPipeOptTone");
@@ -8204,6 +8209,8 @@ function vmPipeRenderFolders() {
   if (oa) oa.checked = VM_PIPE.opts.ai !== false;
   const owh = document.getElementById("vmPipeOptWhite");
   if (owh) owh.checked = VM_PIPE.opts.white === true;
+  const oar = document.getElementById("vmPipeOptArchive");
+  if (oar) oar.checked = VM_PIPE.opts.archive !== false;
   vmPipeRenderReview();
 }
 
@@ -8969,6 +8976,43 @@ async function vmPipeUpgradeExisting() {
   await vmPipeAfterBatch();
 }
 
+// v9.6: folder Bảo lưu = folder 4 nếu đã chọn, nếu chưa thì folder con "Bảo lưu" trong Source
+async function vmPipeArchiveDir() {
+  if (VM_PIPE.arch) {
+    if (!(await vmPipePerm(VM_PIPE.arch, false))) throw new Error("chưa có quyền ghi folder 4 – Bảo lưu");
+    return VM_PIPE.arch;
+  }
+  return await VM_PIPE.src.getDirectoryHandle("Bảo lưu", { create: true });
+}
+async function vmPipeVerify(dir, name, size) {
+  try { const f = await (await dir.getFileHandle(name)).getFile(); return f.size === size; } catch (e) { return false; }
+}
+// Chép ảnh nguồn sang Bảo lưu → đọc lại kiểm tra → mới xoá khỏi Source
+async function vmPipeArchiveSource(it, file, origName) {
+  const origOk = await vmPipeVerify(VM_PIPE.orig, origName, file.size);
+  if (VM_PIPE.opts.archive === false) {
+    if (!origOk) return { warn: "giữ ảnh trong Source vì chưa đọc lại được bản ở folder 2" };
+    await VM_PIPE.src.removeEntry(it.name);
+    return {};
+  }
+  try {
+    const dir = await vmPipeArchiveDir();
+    const m = it.name.match(/^(.*)\.([a-z0-9]{2,5})$/i);
+    const nm = await vmPipeUniqueName(dir, m ? m[1] : it.name, m ? m[2] : "png");
+    await vmPipeWrite(dir, nm, file);
+    if (!(await vmPipeVerify(dir, nm, file.size))) throw new Error("file chép sang không khớp kích thước");
+    await VM_PIPE.src.removeEntry(it.name);
+    return { name: nm, dir: dir.name };
+  } catch (e) {
+    const msg = (e && e.message) || String(e);
+    if (origOk) {
+      await VM_PIPE.src.removeEntry(it.name);
+      return { warn: "chưa chuyển được vào Bảo lưu (" + msg + "); đã xoá khỏi Source vì bản gốc có ở folder 2" };
+    }
+    return { warn: "giữ ảnh trong Source: chưa chuyển được vào Bảo lưu (" + msg + ")" };
+  }
+}
+
 async function vmPipeProcessItem(it) {
   if (!it.email) throw new Error("Chưa gán người");
   const file = await it.handle.getFile();
@@ -8979,13 +9023,13 @@ async function vmPipeProcessItem(it) {
   const outName = await vmPipeUniqueName(VM_PHOTO_DIR_HANDLE, it.email, "png");
   await vmPipeWrite(VM_PHOTO_DIR_HANDLE, outName, res.blob);
   vmPipeMadeAdd(outName);
-  await VM_PIPE.src.removeEntry(it.name);
+  const arc = await vmPipeArchiveSource(it, file, origName);
   vmPhotoChoiceSet(it.email, null); // ảnh mới nhất thành ảnh dùng cho thẻ
   it.status = "ok"; it.outName = outName; it.origName = origName;
   vmPipeReviewSet(it.email, it.emp ? it.emp.fullName : it.email, outName, res.issues);
   VM_PIPE.done.unshift({
     name: it.emp ? it.emp.fullName : it.email, email: it.email, outName, origName,
-    note: [`${res.w}×${res.h}px`, res.tone, res.warn, vmPipeIssuesText(res.issues)].filter(Boolean).join(" · "),
+    note: [`${res.w}×${res.h}px`, res.tone, res.warn, vmPipeIssuesText(res.issues), arc.name ? "ảnh nguồn → " + arc.dir + "/" + arc.name : "", arc.warn].filter(Boolean).join(" · "),
     url: URL.createObjectURL(res.blob), time: Date.now()
   });
   while (VM_PIPE.done.length > 40) { const x = VM_PIPE.done.pop(); try { URL.revokeObjectURL(x.url); } catch (e) {} }
@@ -9022,6 +9066,7 @@ async function vmPipeRunAll(onlyIdx) {
       return;
     }
   }
+  if (VM_PIPE.opts.archive !== false && VM_PIPE.arch && !VM_PIPE.perm.arch) { VM_PIPE.perm.arch = await vmPipePerm(VM_PIPE.arch, true); vmPipeRenderFolders(); }
   const pool = (onlyIdx !== undefined && onlyIdx !== null) ? [VM_PIPE.items[onlyIdx]] : VM_PIPE.items;
   const list = pool.filter(it => it && it.email && it.status !== "ok");
   if (!list.length) { showToast("Không có ảnh nào đã gán người để xử lý."); return; }
@@ -10198,6 +10243,7 @@ function vmPrintExportMissing() {
 // ---------------- Version & changelog ----------------
 const VM_TOOL_VERSION = "8.9";
 const VM_CHANGELOG = [
+  ["9.6", "15/12/2026", "Xử lý ảnh: thêm folder 4 – Bảo lưu. Xử lý xong, ảnh nguồn được chép sang Bảo lưu (giữ tên file cũ), kiểm tra lại rồi mới xoá khỏi Source. Chưa chọn folder 4 thì dùng folder con \"Bảo lưu\" trong Source. Tắt tuỳ chọn thì xoá khỏi Source như trước."],
   ["9.5", "10/12/2026", "Xử lý ảnh: tự xoay thẳng ảnh theo hai mắt (đầu nghiêng 1–25°), lấy điểm giữa hai thái dương làm tâm ngang, đường mắt đặt ở 1/3 chiều cao (trước là 38%), cỡ đầu giữ nguyên. Nút nâng cấp đồng loạt cũng cắt lại khung các ảnh đã có theo chuẩn mới."],
   ["9.4", "10/12/2026", "Xử lý ảnh: tự kiểm tra chất lượng từng ảnh (cháy sáng, mất vai, thiếu phần dưới, ảnh mờ, mặt quá nhỏ, nền lộn xộn, viền trắng sau xoá nền) và gom vào danh sách Cần xem lại (copy được sang Excel/email). Thêm tuỳ chọn Thay nền trắng (mặc định tắt) dùng AI tách nền chân dung MODNet chạy trên máy: bỏ vệt nền sót, khử màu nền cũ ở viền tóc; ảnh thiếu vai thì nới khung bằng nền trắng. Ảnh đã xoá nền sẵn được làm mảnh viền rồi phủ nền trắng."],
   ["9.3", "09/12/2026", "Xử lý ảnh: ảnh nền trong suốt được tự phủ nền trắng rồi mới cho AI nâng nét lên 1200px. Chỉnh màu nhẹ hơn và có chủ đích: chỉ sửa ảnh bị tối (làm sáng mặt), ảnh lệch màu (đo trên vùng trắng/xám, không đụng màu da), ảnh xám bạc; ảnh đã ổn giữ nguyên. Nút nâng cấp đồng loạt nay cũng chỉnh màu nhẹ, kể cả ảnh đã đủ 1200px."],
@@ -11104,7 +11150,24 @@ async function wbCuaToi() {
   if (error || !data) { box.innerHTML = `<h2>Chưa có thông tin của bạn</h2><p>${error ? vmEsc(wbErr(error)) : `Email ${vmEsc(WB.me.email)} chưa có trong danh sách nhân viên. Nhờ HR thêm giúp.`}</p>`; return; }
   IS_SILENT_SYNC = true; try { applyRealtimeRows([WB.COT.map(c => c[1]), WB.COT.map(c => data[c[0]])], "SQL"); } finally { IS_SILENT_SYNC = false; }   // cùng cách xử lý như bên HR để chữ ký, QR, thẻ giống hệt
   const emp = EMPLOYEES[0]; if (WB.rieng[emp.email]) emp.cardSubTitle = WB.rieng[emp.email];
-  box.innerHTML = `<h2>${vmEsc(data.ho_ten)}</h2><p>${vmEsc(emp.title)} · ${vmEsc(data.email)} · ${vmEsc(emp.phoneFormatted)}. Bạn chỉ xem được, thông tin sai thì báo HR sửa.${WB.t === "card" ? " Ảnh thẻ do HR giữ nên chưa hiện ở đây." : ""}</p>`; wbXem(emp, box);
+  box.innerHTML = `<h2>${vmEsc(data.ho_ten)}</h2><p>${vmEsc(emp.title)} · ${vmEsc(data.email)} · ${vmEsc(emp.phoneFormatted)}. Bạn chỉ xem được. Thông tin sai thì bấm <b>Yêu cầu đổi thông tin</b> bên dưới.${WB.t === "card" ? " Ảnh thẻ do HR giữ nên chưa hiện ở đây." : ""}</p>`; wbXem(emp, box);
+  const { data: rq } = await WB.sb.from("requests").select("data,note,status,created_at").eq("email", WB.me.email).eq("kind", "info").order("created_at", { ascending: false }).limit(1);
+  const s = document.createElement("section"), cuoi = rq && rq[0], gio = t => new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+  s.innerHTML = `<h3>Đổi thông tin</h3><p>${!cuoi ? "Họ tên, chức danh, số điện thoại… sai thì gửi yêu cầu, HR duyệt xong chữ ký, QR và thẻ sẽ đổi theo." : cuoi.status === "cho" ? `Bạn đã gửi yêu cầu lúc ${gio(cuoi.created_at)}, đang chờ HR duyệt.` : cuoi.status === "xong" ? `Yêu cầu gửi lúc ${gio(cuoi.created_at)} đã được HR cập nhật.` : `Yêu cầu gửi lúc ${gio(cuoi.created_at)} HR chưa duyệt. Hỏi HR nếu cần.`}</p>`;
+  const b = document.createElement("button"); b.type = "button"; b.className = "vm-btn vm-btn-primary"; b.textContent = "Yêu cầu đổi thông tin"; b.onclick = () => wbYeuCau(data); s.appendChild(b); box.appendChild(s);
+}
+WB.RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
+function wbYeuCau(r) {
+  const html = `<p>Sửa ô cần đổi rồi bấm Gửi. HR duyệt xong mới cập nhật.</p><div class="wb-grid">${WB.RQF.map(([k, t]) => `<label>${t}<input name="${k}" value="${vmEsc(r[k] || "")}" autocomplete="off"></label>`).join("")}</div>
+    <label class="wb-note">Ghi chú cho HR<textarea name="note" rows="2" maxlength="500"></textarea></label>`;
+  wbDlg("Yêu cầu đổi thông tin", html, [["Gửi HR", "vm-btn-primary", async d => {
+    const data = {}; WB.RQF.forEach(([k]) => { const v = d.querySelector(`[name="${k}"]`).value.trim(); if (v !== (r[k] || "")) data[k] = v; });
+    const note = d.querySelector("[name=note]").value.trim();
+    if (!Object.keys(data).length && !note) throw new Error("Bạn chưa sửa ô nào.");
+    if ("ho_ten" in data && !data.ho_ten) throw new Error("Họ và tên không được để trống.");
+    const { error } = await WB.sb.from("requests").insert({ kind: "info", email: WB.me.email, data, note: note || null }); if (error) throw error;
+    showToast("Đã gửi yêu cầu cho HR."); await wbCuaToi();
+  }]]);
 }
 openPreviewModal = (o => function (idx) { if (WB.t === "card") return o.apply(this, arguments); const e = EMPLOYEES[idx]; if (e) { const d = wbDlg(e.fullName, '<div class="wb-view"></div>', []); wbXem(e, d.querySelector(".wb-view")); } })(openPreviewModal);
 

@@ -154,7 +154,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.5</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.6</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -625,6 +625,7 @@ function vCover() {
   else if (UI.hr) { const ds = M.depts.filter(x => x.name); f += `<br><b>${ds.filter(x => deptStatus(x).cls === "t-ok").length}/${ds.length}</b> phòng đã điền`; }
   else if (d) { const st = deptStatus(d); f += `<br><span class="tag ${st.cls}">${st.st}</span>`; }
   return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>
+    ${UI.hr && reqs.length ? `<div class="warnbox row">🔔 Có ${reqs.length} yêu cầu chờ xử lý: ${reqText()} <button class="ghost" data-act="goReq">Xem và xử lý</button></div>` : ""}
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", UI.hr ? "stat" : "order", f)}
     ${toolTiles(ai)}</div>
     ${UI.hr ? `<h2 style="margin:26px 0 10px">Dành cho HR</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
@@ -1263,8 +1264,8 @@ async function doAuth(kind) {
 async function forgot() {
   const email = (($("auEm") || {}).value || "").trim().toLowerCase();
   if (!EMAIL_RE.test(email)) { say("err", "Nhập email ở ô Email trước, rồi bấm Quên mật khẩu."); return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  say(error ? "err" : "ok", error ? authMsg(error) : "Đã gửi email đặt lại mật khẩu (xem cả thư rác). Bấm link trong email, trang sẽ hỏi mật khẩu mới.");
+  const { error } = await sb.rpc("report_forgot", { p_email: email });
+  say(error ? "err" : "ok", error ? authMsg(error) : "Đã báo HR. HR sẽ đặt lại mật khẩu về mật khẩu mặc định và báo bạn. Sau đó đăng nhập bằng mật khẩu mặc định rồi bấm Đổi mật khẩu.");
 }
 async function afterLogin(session) {
   if (!session) { me = null; book = null; render(); return; }
@@ -1277,6 +1278,9 @@ async function afterLogin(session) {
   say("", ""); render();
   if (me.role === "nv") return;
   try { await loadAll(); } catch (e) { say("err", "Không tải được dữ liệu: " + ((e && e.message) || e)); }
+  if (!UI.hr) return;
+  reqs = await getReqs(); render();
+  if (reqs.length && await ask(`Có ${reqs.length} yêu cầu đang chờ HR xử lý: ${reqText()}. Xem ngay?`)) { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
 }
 function newPassword(title) {
   $("pwTitle").textContent = title; $("pwForm").reset(); $("pw1").type = $("pw2").type = "password"; $("pwErr").textContent = "";
@@ -1298,13 +1302,55 @@ $("pwForm").onsubmit = async e => {
 };
 $("login").onclick = async () => {
   if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
-  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; badVals.clear(); say("", ""); render();
+  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; badVals.clear(); say("", ""); render();
 };
 $("goHome").onclick = () => { if (me) { UI.tab = "home"; render(); window.scrollTo(0, 0); } };
 $("pw").onclick = () => newPassword("Đổi mật khẩu");
 
 // ======================= TÀI KHOẢN (HR) =======================
-let accList = null;
+let accList = null, reqs = [];
+// ---------- yêu cầu gửi HR: quên mật khẩu, đổi thông tin ----------
+const RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
+async function getReqs() {
+  const { data, error } = await sb.from("requests").select("*").eq("status", "cho").order("created_at");
+  if (error || !data) return [];
+  const em = [...new Set(data.filter(r => r.kind === "info").map(r => r.email))];
+  const old = em.length ? ((await sb.from("employees").select("*").in("email", em)).data || []) : [];
+  return data.map(r => ({ ...r, old: old.find(o => o.email === r.email) || null }));
+}
+const reqText = () => { const p = reqs.filter(r => r.kind === "pw").length, i = reqs.length - p; return [p ? p + " quên mật khẩu" : "", i ? i + " đổi thông tin" : ""].filter(Boolean).join(", "); };
+function vReq() {
+  if (!reqs.length) return "";
+  let h = `<div class="card"><h2>🔔 Yêu cầu chờ xử lý (${reqs.length})</h2><div class="wrap"><table class="acc"><tr><th class="l">Gửi lúc</th><th class="l">Người gửi</th><th class="l">Yêu cầu</th><th></th></tr>`;
+  for (const r of reqs) {
+    const ai = r.old ? r.old.ho_ten + " · " : "", act = (x, t, p) => `<button class="${p ? "primary" : "ghost"}" data-act="${x}" data-id="${r.id}">${t}</button>`;
+    const nd = r.kind === "pw" ? "Quên mật khẩu" : `<b>Đổi thông tin</b>${RQF.filter(([k]) => r.data && k in r.data).map(([k, t]) => `<br>${esc(t)}: <s class="muted">${esc((r.old && r.old[k]) || "(trống)")}</s> → <b>${esc(r.data[k] || "(trống)")}</b>`).join("")}${r.note ? `<br>Ghi chú: ${esc(r.note)}` : ""}`;
+    h += `<tr><td class="l">${ago(r.created_at)}</td><td class="l">${esc(ai)}${esc(r.email)}</td><td class="l">${nd}</td>
+      <td class="acb">${r.kind === "pw" ? act("reqPw", "Đặt lại mật khẩu mặc định", 1) + " " + act("reqNo", "Bỏ qua") : act("reqOk", "Duyệt và cập nhật", 1) + " " + act("reqNo", "Từ chối")}</td></tr>`;
+  }
+  return h + `</table></div></div>`;
+}
+async function reqAct(a, id) {
+  const r = reqs.find(x => String(x.id) === String(id)); if (!r) return;
+  const xong = async st => { const { error } = await sb.from("requests").update({ status: st, done_at: new Date().toISOString(), done_by: me.email }).eq("id", r.id); if (error) throw error; };
+  try {
+    if (a === "reqPw") {
+      if (!await ask(`Đặt lại mật khẩu của ${r.email} về mật khẩu mặc định? Sau đó báo người này đăng nhập bằng mật khẩu mặc định rồi đổi lại.`)) return;
+      const { error } = await sb.rpc("reset_member_password", { p_email: r.email }); if (error) throw error;
+      await xong("xong"); say("ok", `Đã đặt lại mật khẩu của ${r.email} về mặc định. Nhớ báo người này.`);
+    } else if (a === "reqOk") {
+      if (!r.old) throw new Error(`${r.email} không còn trong danh sách nhân viên.`);
+      const o = {}; RQF.forEach(([k]) => { if (r.data && k in r.data) o[k] = String(r.data[k] ?? "").trim(); });
+      if ("ho_ten" in o && !o.ho_ten) throw new Error("Họ tên mới đang trống.");
+      if (Object.keys(o).length) { const { error } = await sb.from("employees").update(o).eq("id", r.old.id); if (error) throw error; }
+      await xong("xong"); say("ok", `Đã cập nhật thông tin của ${r.old.ho_ten}. Chữ ký, QR và thẻ đổi theo ngay.`);
+    } else {
+      if (!await ask(r.kind === "pw" ? `Bỏ qua yêu cầu quên mật khẩu của ${r.email}?` : `Từ chối yêu cầu đổi thông tin của ${r.email}? Thông tin giữ nguyên.`)) return;
+      await xong("tu_choi"); say("ok", "Đã đóng yêu cầu.");
+    }
+  } catch (e) { say("err", "Lỗi: " + ((e && e.message) || e)); }
+  reqs = await getReqs(); accList = await getAcc(); render();
+}
 async function getAcc() {
   const [m, st] = await Promise.all([sb.from("members").select("*").order("role").order("dept").order("email"), sb.rpc("account_status")]);
   if (m.error) return { err: m.error.message };
@@ -1318,7 +1364,7 @@ function vAcc() {
   if (accList.err) return `<div class="card"><h2>Thiết đặt tài khoản</h2><div class="warnbox">${esc(accList.err)}</div></div>`;
   const depts = M.depts.filter(d => d.name).map(d => d.name), none = depts.filter(d => !accList.some(m => m.dept === d));
   const dOpt = v => `<option value="">– Phòng –</option>${depts.map(d => `<option${d === v ? " selected" : ""}>${esc(d)}</option>`).join("")}${v && !depts.includes(v) ? `<option selected>${esc(v)}</option>` : ""}`;
-  let h = `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
+  let h = vReq() + `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
   <div class="row"><input id="acEm" class="t" type="email" aria-label="Email" placeholder="email@vietmap.vn" style="width:240px">
   <input id="acName" class="t" aria-label="Họ tên" placeholder="Họ tên" style="width:180px">
   <select id="acRole" class="t" aria-label="Quyền"><option value="dept">Đại diện phòng</option><option value="nv">Nhân viên (chỉ xem của mình)</option><option value="hr">HR (toàn quyền)</option></select>
@@ -1464,6 +1510,8 @@ view.addEventListener("click", async e => {
   else if (a === "goTool" && b.dataset.t[0] === "/") location.href = "cong-cu.html?t=" + b.dataset.t.slice(1);
   else if (a === "goTool") { UI.tab = b.dataset.t; render(); window.scrollTo(0, 0); }
   else if (a === "accReset") accReset(b.dataset.e);
+  else if (a === "goReq") { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
+  else if (/^req(Pw|Ok|No)$/.test(a)) reqAct(a, b.dataset.id);
   else if (a === "goMonth") { UI.tab = "month"; UI.vm = 0; render(); window.scrollTo(0, 0); }
   else if (a === "goDept") { if (!UI.hr && b.dataset.d !== UI.dept) return; UI.dept = b.dataset.d; localStorage.setItem("vpp_dept", UI.dept); UI.tab = "order"; render(); window.scrollTo(0, 0); }
   else if (a === "noneSet" || a === "noneUndo") {
@@ -1510,6 +1558,9 @@ setInterval(async () => {
   try {
     if (UI.tab === "acc" && Array.isArray(accList) && !["acEm", "acName", "acBulk"].some(i => $(i) && $(i).value) && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) {
       const n = await getAcc(); if (Array.isArray(n) && JSON.stringify(n) !== JSON.stringify(accList)) { accList = n; if (UI.tab === "acc") render(); }
+    }
+    if (UI.hr && (UI.tab === "home" || UI.tab === "acc") && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) {
+      const q = await getReqs(); if (JSON.stringify(q) !== JSON.stringify(reqs)) { reqs = q; render(); }
     }
     if (!(await pull())) return;
     rebuild();

@@ -471,19 +471,19 @@ function rebuild() {
 }
 const hasSheet = name => !!(M.Q[name]);
 // ---- Phiếu theo VP làm việc: mỗi người ghi số của mình (bảng orders), người phụ trách tổng hợp và nộp ----
-let STAFF = null, ORD = [], SUB = {}, LEAD = "";    // STAFF (HR): {VP làm việc: [{email, ho_ten}]}; ORD: số từng người của phiếu đang mở; SUB: phiếu đã nộp
+let STAFF = null, ALL = [], ORD = [], SUB = {}, LEAD = "";    // STAFF (HR): {tên phiếu: [{email, ho_ten}]} theo cột Phiếu VPP; ALL: mọi nhân viên; ORD: số từng người của phiếu đang mở; SUB: phiếu đã nộp
 const isOm = s => !!s && !!me && me.role !== "dept" && (me.role === "nv" || !!(STAFF && STAFF[s] && STAFF[s].length));
 const leadEmail = d => { const c = T(d && d.contact).toLowerCase(); return EMAIL_RE.test(c) ? c : ""; };
 const isLead = s => { const d = M.depts.find(x => x.name && x.name === s); return !!d && !!me && leadEmail(d) === me.email; };
-const staffName = e => { if (!e) return ""; if (STAFF) for (const k in STAFF) { const p = STAFF[k].find(x => x.email === e); if (p) return p.ho_ten; } return e.split("@")[0]; };
+const staffName = e => { if (!e) return ""; const p = ALL.find(x => x.email === e); return p ? p.ho_ten : e.split("@")[0]; };
 const leadText = d => { const e = leadEmail(d); return e ? (UI.hr ? staffName(e) : LEAD || e.split("@")[0]) : T(d && d.contact); };
 const ordOf = r => ORD.filter(o => o.r === r);
 async function loadStaff() {
   if (!UI.hr) { STAFF = null; return; }
   const out = [];
-  for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("employees").select("email,ho_ten,vp_lam_viec").order("id").range(i, i + 999); if (error) return; out.push(...data); if (data.length < 1000) break; }
-  const m = {}; for (const p of out) { const v = T(p.vp_lam_viec); if (v) (m[v] = m[v] || []).push({ email: p.email, ho_ten: p.ho_ten }); }
-  STAFF = m;
+  for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("employees").select("id,email,ho_ten,vp_lam_viec,phieu_vpp").order("id").range(i, i + 999); if (error) return; out.push(...data); if (data.length < 1000) break; }
+  const m = {}; for (const p of out) { const v = T(p.phieu_vpp); if (v) (m[v] = m[v] || []).push({ email: p.email, ho_ten: p.ho_ten }); }
+  STAFF = m; ALL = out;
 }
 async function loadOrd() {
   if (!sb || !me || !book) return;
@@ -719,7 +719,7 @@ function vOrder() {
       <span>Tạm tính <b>${money(sum)}đ</b>${noPrice ? ` <span class="muted">(${noPrice} món chưa có giá)</span>` : ""}</span>
       ${om ? `<span>Người phụ trách <b>${esc(leadText(d)) || "<span style='color:var(--err)'>HR chưa chọn</span>"}</b></span><span><b>${who}</b> người đã đặt</span>` : `<label>Người điền ${inp(s, "I4", "text", { ph: "Gõ họ tên", disabled: ro, w: "190px" })}</label>`}</div>
     ${om ? `<div class="sub nopbar">${sub ? `✔ <b>${esc(sub.by_name || "")}</b> đã nộp phiếu lúc ${ago(sub.at)}. ${lead ? (M.locked ? "Đợt đã khoá." : `Cần sửa thì bấm <button class="ghost" data-act="moLai">Mở lại để sửa</button>`) : UI.hr ? `<button class="ghost" data-act="moLai">Mở lại cho phiếu này</button>` : "Cần sửa thì báo người phụ trách."}`
-      : lead || UI.hr ? `Mọi người trong ${esc(s)} ghi số của mình ở cột <b>Bạn đặt</b>. Bạn là ${lead ? "người phụ trách" : "HR"}: xem cột <b>Người đặt</b>, sửa số của từng người nếu cần, xong thì bấm ${M.locked && !UI.hr ? "(đã khoá)" : `<button class="primary" data-act="nop">Nộp phiếu</button>`}`
+      : lead || UI.hr ? `Mọi người trong phiếu ghi số của mình ở cột <b>Bạn đặt</b>. Bạn là ${lead ? "người phụ trách" : "HR"}: xem cột <b>Người đặt</b>, sửa số của từng người nếu cần, xong thì bấm ${M.locked && !UI.hr ? "(đã khoá)" : `<button class="primary" data-act="nop">Nộp phiếu</button>`}`
       : `Ghi số bạn cần ở cột <b>Bạn đặt</b>, trang tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người. Người phụ trách sẽ tổng hợp và nộp phiếu.`}</div>` : ""}
     ${ro ? `<div class="warnbox" style="background:#FDECEA;color:var(--err)">🔒 ${M.locked ? esc(M.lockMsg) + " Cần sửa thì báo HR." : "Phiếu đã nộp, chỉ xem."}</div>` : ""}
     ${d.approved ? `<div class="warnbox">Phiếu này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}`;
@@ -929,22 +929,24 @@ function vSet() {
   h += `</table><p class="sub" style="margin:6px 0 0">Đổi tên ngắn của địa chỉ thì phải chọn lại địa chỉ cho các phòng ở mục 3.</p></div>
     <div class="card"><h3 style="margin-top:0">2. Nhà cung cấp (tối đa 10)</h3><table><tr><th>STT</th><th class="l">Tên nhà cung cấp</th><th class="l">Nhóm hàng</th><th class="l">Người liên hệ</th><th class="l">Số điện thoại</th><th class="l">Email / ghi chú</th></tr>`;
   M.nccs.forEach((n, i) => { h += `<tr><td>${i + 1}</td>${"BCDEF".split("").map(col => `<td>${c(col + n.r, "text")}</td>`).join("")}</tr>`; });
-  h += `</table></div><div class="card"><h3 style="margin-top:0">3. Phiếu đặt theo văn phòng làm việc (tối đa 30)</h3>
-    <p class="sub">Mỗi VP làm việc 1 phiếu chung: tên phiếu đặt <b>đúng tên VP làm việc</b> trong danh sách nhân viên. Ai thuộc VP nào thì chỉ thấy phiếu đó, tự ghi số của mình, web lưu tên người đặt.
-    Mỗi phiếu chọn <b>1 người phụ trách</b>: người này sửa được số của mọi người, tổng hợp và bấm Nộp phiếu. Đổi tên phiếu thì số đã đặt và VP làm việc của nhân viên tự chuyển theo.</p>`;
-  const vps = STAFF ? Object.keys(STAFF).sort((a, b) => a.localeCompare(b, "vi")) : [], miss = vps.filter(v => !M.depts.some(d => d.name === v)), free = M.depts.filter(d => !d.name).length;
-  if (miss.length) h += `<div class="warnbox row">VP làm việc chưa có phiếu: ${miss.map(v => `<b>${esc(v)}</b> (${STAFF[v].length} người)`).join(", ")} <button class="ghost" data-act="addVp"${free ? "" : " disabled"}>${free ? `Thêm phiếu cho ${Math.min(free, miss.length)} VP này` : "Hết chỗ: xoá bớt phiếu không dùng"}</button></div>`;
-  h += `<table><tr><th>STT</th><th class="l">Tên phiếu (= VP làm việc)</th><th class="l">Địa chỉ giao</th><th class="l">Người phụ trách</th><th class="l">Ghi chú</th><th>Số NV</th><th>Sheet</th></tr>`;
+  h += `</table></div><div class="card"><h3 style="margin-top:0">3. Phiếu đặt và người phụ trách (tối đa 30)</h3>
+    <p class="sub">Mỗi phiếu dùng chung cho nhiều người. Ai thuộc phiếu nào ghi ở cột <b>Phiếu VPP</b> trong tab Danh sách nhân viên (Google Sheet), đúng tên phiếu ở đây. Người đó chỉ thấy phiếu của mình, tự ghi số, web lưu tên người đặt.
+    Mỗi phiếu <b>1 người phụ trách</b>: sửa được số của mọi người, tổng hợp và bấm Nộp phiếu. Đổi tên phiếu thì số đã đặt và cột Phiếu VPP của nhân viên tự đổi theo.</p>`;
+  const miss = STAFF ? Object.keys(STAFF).filter(v => !M.depts.some(d => d.name === v)).sort((a, b) => a.localeCompare(b, "vi")) : [], free = M.depts.filter(d => !d.name).length, noP = ALL.filter(p => !T(p.phieu_vpp)).length;
+  if (miss.length) h += `<div class="warnbox row">Phiếu VPP có trong danh sách nhân viên nhưng chưa có ở đây: ${miss.map(v => `<b>${esc(v)}</b> (${STAFF[v].length} người)`).join(", ")} <button class="ghost" data-act="addVp"${free ? "" : " disabled"}>${free ? `Thêm ${Math.min(free, miss.length)} phiếu này` : "Hết chỗ: xoá bớt phiếu không dùng"}</button></div>`;
+  if (ALL.length) h += `<p class="sub" style="margin:0 0 8px">${noP ? `<b>${noP}/${ALL.length}</b> nhân viên chưa gắn phiếu (chưa đặt VPP được).` : `Mọi nhân viên đã gắn phiếu.`}</p>`;
+  const opt = (p, le) => `<option value="${esc(p.email)}"${p.email === le ? " selected" : ""}>${esc(p.ho_ten)} · ${esc(p.email)}</option>`, byName = (a, b) => a.ho_ten.localeCompare(b.ho_ten, "vi");
+  h += `<table><tr><th>STT</th><th class="l">Tên phiếu</th><th class="l">Địa chỉ giao</th><th class="l">Người phụ trách</th><th class="l">Ghi chú</th><th>Số người</th><th>Sheet</th></tr>`;
   M.depts.forEach(d => {
-    const sheetOk = !d.name || hasSheet(d.name), ppl = (STAFF && STAFF[d.name]) || [], le = leadEmail(d);
-    const leadCell = ppl.length ? `<select class="t${edits.has(SH.CD + "!D" + d.r) ? " chg" : ""}" data-s="${esc(SH.CD)}" data-r="D${d.r}" data-k="sel" data-key="${esc(SH.CD + "!D" + d.r)}" aria-label="Người phụ trách ${esc(d.name)}"${le ? "" : ` style="background:#FDF3D8"`}><option value="">– Chọn người phụ trách –</option>${ppl.slice().sort((a, b) => a.ho_ten.localeCompare(b.ho_ten, "vi")).map(p => `<option value="${esc(p.email)}"${p.email === le ? " selected" : ""}>${esc(p.ho_ten)} · ${esc(p.email)}</option>`).join("")}${le && !ppl.some(p => p.email === le) ? `<option value="${esc(le)}" selected>${esc(le)} (không thuộc VP này)</option>` : !le && T(d.contact) ? `<option selected value="${esc(T(d.contact))}">${esc(T(d.contact))}</option>` : ""}</select>` : c("D" + d.r, "text");
+    const sheetOk = !d.name || hasSheet(d.name), ppl = (STAFF && STAFF[d.name]) || [], le = leadEmail(d), raw = T(d.contact);
+    const leadCell = !d.name || !ALL.length ? c("D" + d.r, "text") : `<select class="t${edits.has(SH.CD + "!D" + d.r) ? " chg" : ""}" data-s="${esc(SH.CD)}" data-r="D${d.r}" data-k="sel" data-key="${esc(SH.CD + "!D" + d.r)}" aria-label="Người phụ trách ${esc(d.name)}" style="max-width:260px${le ? "" : ";background:#FDF3D8"}"><option value="">– Chọn người phụ trách –</option>${raw && !le ? `<option selected value="${esc(raw)}">${esc(raw)} (chưa khớp email, chọn lại)</option>` : ""}${ppl.length ? `<optgroup label="Người trong phiếu">${ppl.slice().sort(byName).map(p => opt(p, le)).join("")}</optgroup>` : ""}<optgroup label="Nhân viên khác">${ALL.filter(p => !ppl.some(x => x.email === p.email)).sort(byName).map(p => opt(p, le)).join("")}</optgroup></select>`;
     h += `<tr><td>${d.k + 1}</td><td>${c("B" + d.r, "text")}</td><td${d.name && !d.addr ? " style='background:#FDE2E2'" : ""}>${c("C" + d.r, "sel", { list: M.addrNames })}</td><td>${leadCell}</td><td>${c("E" + d.r, "text")}</td>
-      <td>${d.name ? ppl.length || "<span class='muted' title='Không có nhân viên nào có VP làm việc trùng tên phiếu này'>0</span>" : ""}</td>
+      <td>${d.name ? ppl.length || "<span class='muted' title='Chưa ai có Phiếu VPP trùng tên phiếu này'>0</span>" : ""}</td>
       <td>${!d.name ? "" : sheetOk ? "<span class='tag t-ok'>✔</span>" : `<button class="ghost" data-act="mkSheet" data-d="${esc(d.name)}">Tạo sheet</button>`}</td></tr>`;
   });
   const extraSheets = M.between.filter(s => s !== SH.MAU && !M.depts.some(d => d.name === s));
   return h + `</table>${extraSheets.length ? `<div class="warnbox">⚠ Có sheet phòng chưa khai báo ở đây: ${extraSheets.map(esc).join(", ")}</div>` : ""}
-    <p class="sub" style="margin:8px 0 0">Số NV = số người có “Văn phòng làm việc” trùng tên phiếu (sửa ở tab Danh sách nhân viên trong Google Sheet). Phiếu có Số NV = 0 là phiếu cũ theo phòng ban, chỉ HR nhập.</p></div>`;
+    <p class="sub" style="margin:8px 0 0">Chọn người phụ trách ở ngoài phiếu thì web tự gắn người đó vào phiếu.</p></div>`;
 }
 
 function sheetText(s, from) {
@@ -954,8 +956,8 @@ function sheetText(s, from) {
 }
 function vGuide() {
   let h = `<div class="card guide"><h2>Hướng dẫn</h2>
-    <h3>Phiếu theo văn phòng làm việc</h3>
-    <p>• Mỗi VP làm việc có 1 phiếu chung. Ai cũng vào đặt được: ghi số mình cần ở cột <b>Bạn đặt</b>, web tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người, cột <b>Người đặt</b> cho biết ai đặt bao nhiêu.</p>
+    <h3>Phiếu dùng chung</h3>
+    <p>• Mỗi phiếu dùng chung cho nhiều người (HR gắn ai vào phiếu nào). Ai cũng vào đặt được: ghi số mình cần ở cột <b>Bạn đặt</b>, web tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người, cột <b>Người đặt</b> cho biết ai đặt bao nhiêu.</p>
     <p>• <b>Người phụ trách</b> (HR chọn, mỗi phiếu 1 người): sửa được số của từng người ở cột Người đặt, rà lại rồi bấm <b>Nộp phiếu</b> trước hạn. Nộp xong mọi người chỉ xem; cần sửa thì người phụ trách bấm <b>Mở lại để sửa</b>.</p>
     <h3>Đại diện phòng ban (phiếu cũ theo phòng)</h3>
     <p>1. Đăng nhập bằng email và mật khẩu HR gửi, rồi bấm <b>Đổi mật khẩu</b> để đặt mật khẩu riêng.</p>
@@ -969,7 +971,7 @@ function vGuide() {
   h += `<div class="card guide"><h3 style="margin-top:0">HR</h3>
     <p>• <b>Ngày 1:</b> đợt mới tự mở. Ở tab Tình trạng, bỏ dấu Đã duyệt của đợt trước.</p>
     <p>• <b>Trước ngày ${M.lockDay}:</b> xem tab Tình trạng, nhắc phiếu chưa điền / chưa nộp, đánh dấu phiếu đã được duyệt.</p>
-    <p>• <b>Phiếu theo VP làm việc:</b> Quản trị → Cài đặt, mục 3: thêm phiếu cho từng VP làm việc, chọn địa chỉ giao và người phụ trách. VP làm việc của từng người sửa ở tab Danh sách nhân viên trong Google Sheet.</p>
+    <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Cài đặt, mục 3. Ai thuộc phiếu nào ghi ở cột Phiếu VPP, tab Danh sách nhân viên trong Google Sheet.</p>
     <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Vào <b>Tổng hợp</b> để rà số lượng, xử lý hàng ngoài danh mục, rồi <b>Phiếu giao & xuất phiếu</b> để tải phiếu cho từng nhà cung cấp.</p>
     <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào Tổng hợp → <b>Cả năm</b>, bấm Chốt tháng.</p>
     <p>• Phòng nộp trễ: Quản trị → Cài đặt, chọn tháng ở ô “HR mở tay”. Xong thì chọn ô trống.</p>
@@ -1031,6 +1033,13 @@ function commitInput(el) {
   if (s === SH.CD && /^B(3[2-9]|[4-5]\d|6[01])$/.test(r) && v && /[\\\/:*?\[\]]/.test(v)) { badInput(el, "Tên phòng không được chứa các ký tự \\ / : * ? [ ]"); return; }
   badVals.delete(s + "!" + r); if (!badVals.size) say("", "");
   setEdit(s, r, v);
+  if (UI.hr && s === SH.CD && /^D(3[2-9]|[4-5]\d|6[01])$/.test(r) && v && EMAIL_RE.test(v)) {     // người phụ trách phải thuộc phiếu
+    const d = M.depts.find(x => "D" + x.r === r), p = ALL.find(x => x.email === v);
+    if (d && d.name && p && T(p.phieu_vpp) !== d.name) sb.from("employees").update({ phieu_vpp: d.name }).eq("id", p.id).then(async ({ error }) => {
+      if (error) { say("err", "Chưa gắn được người phụ trách vào phiếu: " + error.message); return; }
+      await loadStaff(); render(); say("ok", `Đã gắn ${p.ho_ten} vào phiếu “${d.name}”${T(p.phieu_vpp) ? ` (trước là “${T(p.phieu_vpp)}”)` : ""}.`);
+    });
+  }
 }
 // ======================= DỮ LIỆU TRÊN SUPABASE (bảng cells: sheet, ref, v) =======================
 const CFG = window.VPP_CONFIG || {};
@@ -1349,8 +1358,8 @@ async function afterLogin(session) {
   if (error || !data) { await sb.auth.signOut(); me = null; book = null; say("err", error ? authMsg(error) : "Email này chưa được HR cấp quyền."); render(); return; }
   me = data; UI.hr = data.role === "hr";
   if (!UI.hr) UI.dept = data.dept || "";
-  if (data.role === "nv") { const { data: e } = await sb.from("employees").select("vp_lam_viec").eq("email", email).maybeSingle(); UI.dept = T(e && e.vp_lam_viec); }
-  UI.tab = "home"; badVals.clear(); STAFF = null; ORD = []; SUB = {}; LEAD = "";
+  if (data.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); }
+  UI.tab = "home"; badVals.clear(); STAFF = null; ALL = []; ORD = []; SUB = {}; LEAD = "";
   say("", ""); render();
   try { await loadStaff(); await loadAll(); } catch (e) { say("err", "Không tải được dữ liệu: " + ((e && e.message) || e)); }
   if (!UI.hr) return;
@@ -1377,7 +1386,7 @@ $("pwForm").onsubmit = async e => {
 };
 $("login").onclick = async () => {
   if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
-  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ORD = []; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
+  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ALL = []; ORD = []; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
 };
 $("goHome").onclick = () => { if (me) { UI.tab = "home"; render(); window.scrollTo(0, 0); } };
 $("pw").onclick = () => newPassword("Đổi mật khẩu");
@@ -1385,7 +1394,7 @@ $("pw").onclick = () => newPassword("Đổi mật khẩu");
 // ======================= TÀI KHOẢN (HR) =======================
 let accList = null, reqs = [];
 // ---------- yêu cầu gửi HR: quên mật khẩu, đổi thông tin ----------
-const RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "VP làm việc"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
+const RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "VP làm việc"], ["phieu_vpp", "Phiếu VPP"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
 async function getReqs() {
   const { data, error } = await sb.from("requests").select("*").eq("status", "cho").order("created_at");
   if (error || !data) return [];
@@ -1456,7 +1465,7 @@ function vAcc() {
     const self = m.email === me.email, at = (f, l) => ` data-acc="${esc(m.email)}" data-f="${f}" data-key="acc-${f}-${esc(m.email)}" aria-label="${l} của ${esc(m.email)}"`;
     h += `<tr><td class="l">${esc(m.email)}${self ? " (bạn)" : ""}</td><td><input type="text" class="t"${at("full_name", "Họ tên")} value="${esc(m.full_name || "")}"></td>
       <td><select class="t"${at("role", "Quyền")}${self ? " disabled" : ""}><option value="dept"${m.role === "dept" ? " selected" : ""}>Đại diện phòng</option><option value="nv"${m.role === "nv" ? " selected" : ""}>Nhân viên</option><option value="hr"${m.role === "hr" ? " selected" : ""}>HR</option></select></td>
-      <td>${m.role === "hr" ? "<span class='muted'>Tất cả</span>" : m.role === "nv" ? `<span class='muted'>${esc(empVp(m.email) ? "Phiếu: " + empVp(m.email) : "Chưa có VP làm việc")}</span>` : `<select class="t"${at("dept", "Phòng")}>${dOpt(m.dept)}</select>`}</td>
+      <td>${m.role === "hr" ? "<span class='muted'>Tất cả</span>" : m.role === "nv" ? `<span class='muted'>${esc(empVp(m.email) ? "Phiếu: " + empVp(m.email) : "Chưa gắn phiếu VPP")}</span>` : `<select class="t"${at("dept", "Phòng")}>${dOpt(m.dept)}</select>`}</td>
       <td class="l">${m.st ? ago(m.st.last_sign_in_at) : "–"}</td><td class="l">${!m.st ? "–" : m.st.default_pw ? "<span class='tag t-w'>Mặc định</span>" : "<span class='tag t-ok'>Đã đổi</span>"}</td>
       <td class="acb">${self ? "" : `<button class="ghost" data-act="accReset" data-e="${esc(m.email)}"${m.st && m.st.default_pw ? " disabled" : ""}>Đặt lại mật khẩu</button> <button class="ghost" data-act="accDel" data-e="${esc(m.email)}">Xoá</button>`}</td></tr>`;
   }

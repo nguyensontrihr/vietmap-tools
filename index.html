@@ -159,7 +159,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.7</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.8</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -472,7 +472,7 @@ function rebuild() {
 }
 const hasSheet = name => !!(M.Q[name]);
 // ---- Phiếu theo VP làm việc: mỗi người ghi số của mình (bảng orders), người phụ trách tổng hợp và nộp ----
-let STAFF = null, ALL = [], ORD = [], SUB = {}, LEAD = "", ORDY = [];    // STAFF (HR): {tên phiếu: [{email, ho_ten}]} theo cột Phiếu VPP; ALL: mọi nhân viên; ORD: số từng người của phiếu đang mở; SUB: phiếu đã nộp
+let STAFF = null, ALL = [], ORD = [], SUB = {}, LEAD = "", ORDY = [], MGR = 0, REP = { yr: 0, mo: 0, data: null, err: "" };    // STAFF (HR): {tên phiếu: [{email, ho_ten}]} theo cột Phiếu VPP; ALL: mọi nhân viên; ORD: số từng người của phiếu đang mở; SUB: phiếu đã nộp
 const isOm = s => !!s && !!me && me.role !== "dept" && (me.role === "nv" || !!(STAFF && STAFF[s] && STAFF[s].length));
 const leadEmail = d => { const c = T(d && d.contact).toLowerCase(); return EMAIL_RE.test(c) ? c : ""; };
 const isLead = s => { const d = M.depts.find(x => x.name && x.name === s); return !!d && !!me && leadEmail(d) === me.email; };
@@ -615,8 +615,8 @@ function renderTabs() {
   const btn = ([id, t]) => `<button data-tab="${id}" class="${UI.tab === id ? "on" : ""}">${t}</button>`;
   const g = UI.hr ? (TABS.find(t => t[0] === UI.tab) || [])[3] : "", show = !!me;
   if (UI.last[g]) UI.last[g] = UI.tab;
-  $("tabs").classList.toggle("hide", !show || UI.tab === "home");
-  $("toolNm").textContent = !show || UI.tab === "home" ? "" : UI.tab === "acc" ? "Thiết đặt tài khoản" : "Đặt văn phòng phẩm";
+  $("tabs").classList.toggle("hide", !show || UI.tab === "home" || UI.tab === "rep");
+  $("toolNm").textContent = !show || UI.tab === "home" ? "" : UI.tab === "rep" ? "Báo cáo VPP" : UI.tab === "acc" ? "Thiết đặt tài khoản" : "Đặt văn phòng phẩm";
   $("tabs").innerHTML = !show ? "" : UI.tab === "acc" ? TABS.filter(t => t[0] === "home" || t[0] === "acc").map(btn).join("") : !UI.hr ? TABS.filter(t => !t[2]).map(btn).join("")
     : TABS.filter(t => !t[3]).map(btn).join("") + Object.keys(GROUPS).map(x => `<button data-tab="${UI.last[x]}" class="${g === x ? "on" : ""}">${GROUPS[x]}</button>`).join("");
   $("tabs2").classList.toggle("hide", !show || !GROUPS[g]);
@@ -630,7 +630,7 @@ document.addEventListener("pointerup", ptrEnd, true); document.addEventListener(
 function render() {
   if (ptrDown) { renderWait = true; return; }
   renderWait = false;
-  if (!TABS.some(t => t[0] === UI.tab && (!t[2] || UI.hr))) UI.tab = "home";
+  if (UI.tab !== "rep" && !TABS.some(t => t[0] === UI.tab && (!t[2] || UI.hr))) UI.tab = "home";
   renderTabs();
   $("login").textContent = me ? `${me.email}${UI.hr ? " (HR)" : ""} · Đăng xuất` : "Đăng xuất";
   $("login").classList.toggle("hide", !me); $("pw").classList.toggle("hide", !me);
@@ -643,6 +643,7 @@ function render() {
   if (pc && !busy) scheduleSave();
   if (!sb) { $("view").innerHTML = `<div class="card first"><h2>Chưa cấu hình</h2><p class="sub">${esc(setupErr || "Thiếu file config.js (địa chỉ và khoá Supabase).")}</p></div>`; $("hInfo").textContent = ""; return; }
   if (!me) { $("view").innerHTML = loginCard(); $("hInfo").textContent = ""; return; }
+  if (UI.tab === "rep") { $("hInfo").textContent = ""; $("view").innerHTML = vRep(); return; }
   if (me.role === "nv" && (!book || !M.depts.some(d => d.name && d.name === UI.dept))) { UI.tab = "home"; renderTabs(); $("hInfo").textContent = ""; $("view").innerHTML = vNv(); return; }
   if (!book) { $("view").innerHTML = `<div class="card first"><h2>Đang tải dữ liệu…</h2></div>`; return; }
   $("hInfo").innerHTML = `Đang đặt cho: <b>${kyText(M.open)}</b> · Hạn: <b style="color:var(--err)">${esc(M.deadline || "–")}</b>${M.locked ? ` · <b style="color:var(--err)">🔒 Đã khoá</b>` : ""} · Cập nhật ${new Date(bookMod).toLocaleTimeString("vi-VN")}`;
@@ -676,6 +677,7 @@ const deptOptions = sel => (UI.hr ? `<option value="">– Chọn phòng –</opt
 
 // ---- Trang chủ: menu các công cụ (thêm công cụ mới ở đây) ----
 const ICO = {
+  rep: '<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
   vpp: '<path d="M4 7h16l-1.5 12.5h-13z"/><path d="M8.5 7a3.5 3.5 0 0 1 7 0"/><path d="m9 13 2 2 4-4"/>',
   sign: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
   qr: '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/>',
@@ -684,8 +686,42 @@ const ICO = {
 };
 const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="goTool" data-t="${tab}">
     <svg viewBox="0 0 24 24" aria-hidden="true">${ICO[ico]}</svg><span class="tn">${name}</span><span class="td">${desc}</span><span class="tf">${foot}</span></button>`;
+const repTile = () => UI.hr || MGR ? tile("rep", "Báo cáo VPP", UI.hr ? "Chi phí đặt VPP toàn công ty theo tháng, phòng ban, người, món" : `Chi phí đặt VPP của ${MGR} người thuộc quyền quản lý của bạn`, "rep", "Theo tháng, phòng ban, người, món") : "";
 const toolTiles = f => tile("card", "Chữ ký, QR &amp; thẻ nhân viên", UI.hr ? "Chữ ký Outlook, mã QR danh bạ, tạo và in thẻ nhân viên" : "Chữ ký Outlook, mã QR danh bạ, thẻ nhân viên của bạn", "/sign", f);
-const vNv = () => `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1><div class="tools"><button class="tool-t" disabled><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.vpp}</svg><span class="tn">Đặt VPP</span><span class="td">Văn phòng phẩm và hoá phẩm hằng tháng</span><span class="tf">${UI.dept ? `Phiếu “${esc(UI.dept)}” chưa có trong danh sách phiếu.` : "Bạn chưa được gắn vào phiếu đặt nào."} Báo HR để được thêm.</span></button>${toolTiles("Của riêng bạn, chỉ xem")}</div>`;
+// ---- Báo cáo VPP: quản lý xem người dưới quyền (theo Email Line Manager), HR xem cả công ty ----
+async function loadRep() {
+  if (!REP.yr) REP.yr = (M && M.yr) || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0);
+  const { data, error } = await sb.rpc("bao_cao_vpp", { p_yr: REP.yr });
+  REP.err = error ? error.message : !data ? "Bạn chưa có ai trong danh sách quản lý (cột Email Line Manager)." : ""; REP.data = error ? null : data;
+}
+function vRep() {
+  const R = REP, D = R.data, back = `<button class="ghost" data-act="goHome2">← Trang chủ</button>`;
+  if (!D) return `<div class="card first"><div class="row"><h2 style="margin:0">Báo cáo VPP</h2><div class="grow"></div>${back}</div><p class="sub">${R.err ? esc(R.err) : "Đang tải…"}</p></div>`;
+  const P = new Map(D.team.map(t => [t[0], { email: t[0], name: t[1], bu: T(t[2]), pb: T(t[3]), phieu: T(t[4]), vp: T(t[5]) }]));
+  const it = r => D.items[r] || ["", "Món dòng " + r, "", 0], pr = r => { const v = it(r)[3]; return typeof v === "number" ? v : N(+String(v || "").replace(/[^\d.]/g, "")); };
+  const all = D.rows.map(([mo, e, r, q]) => ({ mo, e, r, q, amt: q * pr(r), p: P.get(e) || { name: e, bu: "", pb: "", vp: "" } }));
+  const sel = all.filter(x => !R.mo || x.mo === R.mo), sum = a => a.reduce((s, x) => s + x.amt, 0);
+  const group = (a, key) => { const m = new Map(); for (const x of a) { const k = key(x); const g = m.get(k) || { k, q: 0, amt: 0, ppl: new Set(), x }; g.q += x.q; g.amt += x.amt; g.ppl.add(x.e); m.set(k, g); } return [...m.values()].sort((a, b) => b.amt - a.amt || b.q - a.q); };
+  const tot = sum(sel), ppl = new Set(sel.map(x => x.e)).size, n = P.size, years = [...new Set([...(D.years || []), R.yr])].sort();
+  const mT = Array.from({ length: 12 }, (_, i) => sum(all.filter(x => x.mo === i + 1))), kq = R.mo ? `tháng ${String(R.mo).padStart(2, "0")}/${R.yr}` : `cả năm ${R.yr}`;
+  const chip = (m, t) => `<button class="${R.mo === m ? "" : "ghost"}" data-act="repMo" data-m="${m}">${t}</button>`;
+  const tbl = (title, head, rows) => `<div class="card"><h3 style="margin-top:0">${title}</h3>${rows.length ? `<div class="wrap"><table><tr>${head}</tr>${rows.join("")}</table></div>` : `<p class="sub" style="margin:0">Chưa có ai đặt trong ${kq}.</p>`}</div>`;
+  let h = `<div class="card first"><div class="row"><h2 style="margin:0">Báo cáo VPP</h2><div class="grow"></div>${back}</div>
+    <p class="sub">${UI.hr ? "Toàn công ty" : `${n - 1} người thuộc quyền quản lý của bạn (trực tiếp và gián tiếp, theo cột Email Line Manager) và chính bạn`}. Tính theo số từng người đã ghi trên phiếu, đơn giá hiện tại ở Danh mục.</p>
+    <div class="row" style="flex-wrap:wrap;gap:6px"><select class="t" style="width:auto" data-ui="repYr">${years.map(y => `<option${y === R.yr ? " selected" : ""}>${y}</option>`).join("")}</select>${chip(0, "Cả năm")}${Array.from({ length: 12 }, (_, i) => chip(i + 1, "T" + (i + 1))).join("")}</div>
+    <div class="row" style="flex-wrap:wrap;gap:28px;margin-top:14px">
+      <div><div class="muted">Tổng tiền ${kq}</div><div style="font-size:26px;font-weight:700">${money(tot)}đ</div></div>
+      <div><div class="muted">Số lượng</div><div style="font-size:26px;font-weight:700">${sel.reduce((s, x) => s + x.q, 0)}</div></div>
+      <div><div class="muted">Người đã đặt</div><div style="font-size:26px;font-weight:700">${ppl}/${n}</div></div>
+      <div><div class="muted">Bình quân / người đặt</div><div style="font-size:26px;font-weight:700">${ppl ? money(tot / ppl) : 0}đ</div></div></div></div>`;
+  if (!R.mo) h += tbl("Theo tháng", `<th>Tháng</th><th>Người đặt</th><th>Số lượng</th><th>Thành tiền</th>`, mT.map((v, i) => { const a = all.filter(x => x.mo === i + 1); return a.length ? `<tr><td><button class="lnk" data-act="repMo" data-m="${i + 1}">T${i + 1}</button></td><td>${new Set(a.map(x => x.e)).size}</td><td>${a.reduce((s, x) => s + x.q, 0)}</td><td class="r">${money(v)}</td></tr>` : ""; }).filter(Boolean));
+  h += tbl("Theo phòng ban", `<th class="l">BU</th><th class="l">Phòng ban</th><th>Người đặt</th><th>Số lượng</th><th>Thành tiền</th>`, group(sel, x => x.p.bu + "|" + x.p.pb).map(g => `<tr><td class="l">${esc(g.x.p.bu)}</td><td class="l">${esc(g.x.p.pb)}</td><td>${g.ppl.size}</td><td>${g.q}</td><td class="r">${money(g.amt)}</td></tr>`));
+  h += tbl("Theo nơi làm việc", `<th class="l">Văn phòng làm việc</th><th>Người đặt</th><th>Số lượng</th><th>Thành tiền</th>`, group(sel, x => x.p.vp).map(g => `<tr><td class="l">${esc(g.k) || "<span class='muted'>chưa có</span>"}</td><td>${g.ppl.size}</td><td>${g.q}</td><td class="r">${money(g.amt)}</td></tr>`));
+  h += tbl("Theo người", `<th class="l">Họ tên</th><th class="l">Phòng ban</th><th class="l">Văn phòng</th><th>Số món</th><th>Số lượng</th><th>Thành tiền</th>`, group(sel, x => x.e).map(g => `<tr><td class="l">${esc(g.x.p.name)}</td><td class="l">${esc(g.x.p.pb)}${g.x.p.bu ? " - " + esc(g.x.p.bu) : ""}</td><td class="l">${esc(g.x.p.vp)}</td><td>${new Set(sel.filter(x => x.e === g.k).map(x => x.r)).size}</td><td>${g.q}</td><td class="r">${money(g.amt)}</td></tr>`));
+  h += tbl("Theo món", `<th>Mã</th><th class="l">Tên món</th><th>ĐVT</th><th>Người đặt</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th>`, group(sel, x => x.r).map(g => { const i = it(g.k); return `<tr><td>${esc(i[0])}</td><td class="l">${esc(i[1])}</td><td>${esc(i[2])}</td><td>${g.ppl.size}</td><td>${g.q}</td><td class="r">${pr(g.k) ? money(pr(g.k)) : "–"}</td><td class="r">${money(g.amt)}</td></tr>`; }));
+  return h;
+}
+const vNv = () => `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1><div class="tools"><button class="tool-t" disabled><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.vpp}</svg><span class="tn">Đặt VPP</span><span class="td">Văn phòng phẩm và hoá phẩm hằng tháng</span><span class="tf">${UI.dept ? `Phiếu “${esc(UI.dept)}” chưa có trong danh sách phiếu.` : "Bạn chưa được gắn vào phiếu đặt nào."} Báo HR để được thêm.</span></button>${toolTiles("Của riêng bạn, chỉ xem")}${repTile()}</div>`;
 function vCover() {
   const ai = UI.hr ? "Cho cả danh sách nhân viên" : "Của riêng bạn, chỉ xem", d = M.depts.find(x => x.name && x.name === UI.dept);
   let f = `Đặt cho ${kyText(M.open)} · hạn ${esc(M.deadline)}`;
@@ -695,7 +731,7 @@ function vCover() {
   return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>
     ${UI.hr && reqs.length ? `<div class="warnbox row">🔔 Có ${reqs.length} yêu cầu chờ xử lý: ${reqText()} <button class="ghost" data-act="goReq">Xem và xử lý</button></div>` : ""}
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", UI.hr ? "stat" : "order", f)}
-    ${toolTiles(ai)}</div>
+    ${toolTiles(ai)}${repTile()}</div>
     ${UI.hr ? `<h2 style="margin:26px 0 10px">Dành cho HR</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
 }
 
@@ -1389,6 +1425,7 @@ async function afterLogin(session) {
   if (data.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); }
   UI.tab = "home"; badVals.clear(); STAFF = null; ALL = []; ORD = []; SUB = {}; LEAD = "";
   say("", ""); render();
+  try { const c = await sb.rpc("so_cap_duoi"); MGR = c.error ? 0 : +c.data || 0; } catch (e) { MGR = 0; }
   try { await loadStaff(); await loadAll(); await loadOrdY(); render(); } catch (e) { say("err", "Không tải được dữ liệu: " + ((e && e.message) || e)); }
   if (!UI.hr) return;
   reqs = await getReqs(); render();
@@ -1418,7 +1455,7 @@ $("pwForm").onsubmit = async e => {
 };
 $("login").onclick = async () => {
   if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
-  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ALL = []; ORD = []; ORDY = []; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
+  await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ALL = []; ORD = []; ORDY = []; MGR = 0; REP = { yr: 0, mo: 0, data: null, err: "" }; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
 };
 $("goHome").onclick = () => { if (me) { UI.tab = "home"; render(); window.scrollTo(0, 0); } };
 $("pw").onclick = () => newPassword("Đổi mật khẩu");
@@ -1596,6 +1633,7 @@ view.addEventListener("change", e => {
   else if (u === "vm") { UI.vm = +el.value; UI.pgSel = null; }
   else if (u === "only" || u === "months12" || u === "monthOnly" || u === "yearOnly") UI[u] = el.checked;
   else if (u === "grp" || u === "poNcc" || u === "va") UI[u] = el.value;
+  else if (u === "repYr") { REP.yr = +el.value; REP.data = null; render(); loadRep().then(render); return; }
   else if (u === "chotM") { UI.chotM = +el.value; return; }
   else return;
   render();
@@ -1632,7 +1670,9 @@ view.addEventListener("click", async e => {
   else if (a === "accDel") accDel(b.dataset.e);
   else if (a === "accReload") { accList = null; render(); }
   else if (a === "goTool" && b.dataset.t[0] === "/") location.href = "cong-cu.html?t=" + b.dataset.t.slice(1);
-  else if (a === "goTool") { UI.tab = b.dataset.t; render(); window.scrollTo(0, 0); }
+  else if (a === "goTool") { UI.tab = b.dataset.t; render(); window.scrollTo(0, 0); if (UI.tab === "rep") loadRep().then(render); }
+  else if (a === "goHome2") { UI.tab = "home"; render(); window.scrollTo(0, 0); }
+  else if (a === "repMo") { REP.mo = +b.dataset.m; render(); }
   else if (a === "accReset") accReset(b.dataset.e);
   else if (a === "goReq") { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
   else if (/^req(Pw|Ok|No)$/.test(a)) reqAct(a, b.dataset.id);

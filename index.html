@@ -117,10 +117,6 @@
   .ot input.q { width:64px; padding:4px 2px; }
   .who .wl { display:inline-flex; align-items:center; gap:4px; margin:1px 12px 1px 0; white-space:nowrap; font-size:13px; } .ot .who input.q.sm { width:46px; padding:2px; }
   .nopbar { margin:8px 0 4px; } .nopbar button { margin-left:6px; }
-  .odoo { margin:8px 0; padding:10px 12px; border:1px solid #B9D3F0; background:#F2F7FD; border-radius:8px; font-size:14px; }
-  .odoo ol { margin:6px 0 0; padding-left:20px; } .odoo details { margin-top:6px; } .odoo summary { cursor:pointer; } .odoo li { margin:6px 0; }
-  .odoo .btn { display:inline-block; padding:6px 12px; border-radius:6px; text-decoration:none; }
-  .ocp { display:flex; gap:8px; align-items:center; margin:4px 0; } .ocp > .muted { min-width:72px; } .ocp .ov { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:#fff; border:1px solid var(--line, #ddd); border-radius:4px; padding:3px 6px; }
   @media (max-width:720px) {
     .top { position:static; }
     header { padding:10px 12px; gap:8px; } .brand { font-size:15px; } .brand .ver, #hInfo { display:none; } .brand .tool { display:block; margin:2px 0 0; padding:0; border:0; }
@@ -709,27 +705,6 @@ function xSection(s, ro) {
 }
 const xTag = st => `<span class="tag ${st === "Đã đặt" ? "t-ok" : st === "Không đặt được" ? "t-no" : "t-w"}">${esc(st || "Chờ HR xử lý")}</span>`;
 
-// Gửi duyệt trên Odoo: Odoo không cho nhúng vào trang khác, nên mở tab mới + hướng dẫn, chép sẵn nội dung
-let ODOO_HTML = "", ODOO_TXT = "", ODOO_TITLE = "";
-const ODOO_TYPE = 18;   // multi.approval.type: HR_Đề xuất Cấp phát VPP & DV khác (active_id trong link)
-const ODOO_BM = "javascript:(async()=>{ if(!/odoo25%5C.vietmap%5C.vn$/.test(location.host)){alert('H%C3%A3y m%E1%BB%9F trang Odoo (odoo25.vietmap.vn) r%E1%BB%93i b%E1%BA%A5m l%E1%BA%A1i n%C3%BAt n%C3%A0y.');return} let t='';try{t=await navigator.clipboard.readText()}catch(e){} if(!t.startsWith('VPPODOO1:'))t=prompt('D%C3%A1n d%E1%BB%AF li%E1%BB%87u %C4%91%C3%A3 ch%C3%A9p t%E1%BB%AB Vietmap Tools (Ctrl+V) r%E1%BB%93i b%E1%BA%A5m OK:')||''; if(!t.startsWith('VPPODOO1:')){alert('Ch%C6%B0a c%C3%B3 d%E1%BB%AF li%E1%BB%87u phi%E1%BA%BFu. V%C3%A0o Vietmap Tools, phi%E1%BA%BFu %C4%91%C3%A3 n%E1%BB%99p, b%E1%BA%A5m %5C%22Ch%C3%A9p d%E1%BB%AF li%E1%BB%87u phi%E1%BA%BFu%5C%22 tr%C6%B0%E1%BB%9Bc.');return} const p=JSON.parse(t.slice(9)); const rpc=async(m,f,a,k)=>{const r=await fetch('/web/dataset/call_kw/'+m+'/'+f,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:m,method:f,args:a,kwargs:k||{}}})});const j=await r.json();if(j.error)throw new Error((j.error.data&&j.error.data.message)||j.error.message);return j.result}; try{ const F=await rpc('multi.approval','fields_get',[],{attributes:['type','relation']}); const ctx={active_id:p.type,active_model:'multi.approval.type'}; const d=await rpc('multi.approval','default_get',[Object.keys(F)],{context:ctx}); const v={name:p.title}; const tf=Object.keys(F).find(k=>F[k].type==='many2one'&&F[k].relation==='multi.approval.type'); if(tf&&!d[tf])v[tf]=p.type; const df=['description','note','reason','content'].find(k=>F[k]&&(F[k].type==='html'||F[k].type==='text')); if(df)v[df]=F[df].type==='html'?p.html:p.text; const I=x=>Array.isArray(x)?x[0]:x;const id=I(await rpc('multi.approval','create',[[Object.assign({},d,v)]],{context:ctx})); const at=I(await rpc('ir.attachment','create',[[{name:p.fname,datas:p.b64,res_model:'multi.approval',res_id:id,mimetype:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}]])); const af=Object.keys(F).find(k=>F[k].type==='many2many'&&F[k].relation==='ir.attachment'); if(af)await rpc('multi.approval','write',[[id],{[af]:[[4,at]]}]); alert('%C4%90%C3%A3 t%E1%BA%A1o %C4%91%E1%BB%81 ngh%E1%BB%8B duy%E1%BB%87t (Nh%C3%A1p) k%C3%A8m file '+p.fname+'.%5CnKi%E1%BB%83m tra l%E1%BA%A1i r%E1%BB%93i b%E1%BA%A5m G%E1%BB%ADi.'); location.href='/web%23id='+id+'&cids=1&menu_id=627&model=multi.approval&view_type=form'; }catch(e){alert('Ch%C6%B0a %C4%91i%E1%BB%81n %C4%91%C6%B0%E1%BB%A3c: '+e.message+'%5CnC%C3%B3 th%E1%BB%83 %C4%91i%E1%BB%81n tay theo h%C6%B0%E1%BB%9Bng d%E1%BA%ABn trong Vietmap Tools.')} })()";   // nút dấu trang: tự tạo đề nghị duyệt trên Odoo
-const ODOO_URL = "https://odoo25.vietmap.vn/web#cids=1&menu_id=627&active_id=18&model=multi.approval&view_type=form";
-function vOdoo(d, s, st, sum, who) {
-  const ky = kyText(M.open), title = `Đặt VPP ${ky}`;      // tiêu đề dùng chung cho mọi phiếu
-  const txt = `Em gửi đề xuất VPP ${ky} của phiếu ${s}, nhờ HR và Thu Mua hỗ trợ các bước tiếp theo. Chi tiết trong file Excel đính kèm. Em cảm ơn!`;
-  const html = `<p>${esc(txt)}</p>`;
-  ODOO_HTML = html; ODOO_TXT = txt; ODOO_TITLE = title;
-  const row = (lb, v, show, rich) => `<div class="ocp"><span class="muted">${lb}</span><span class="ov">${esc(show ?? v)}</span><button class="ghost" data-act="cp" data-v="${esc(v)}"${rich ? ' data-rich="1"' : ""}>Chép</button></div>`;
-  return `<div class="odoo"><b>Gửi duyệt trên Odoo – tự điền</b>
-    <ol><li><b>Làm 1 lần:</b> kéo nút <a class="btn ghost" href="${esc(ODOO_BM)}" title="Kéo lên thanh dấu trang (Ctrl+Shift+B để hiện thanh)" onclick="alert('Kéo nút này lên thanh dấu trang (Favorites bar) của trình duyệt, đừng bấm ở đây.');return false">📎 Điền phiếu VPP vào Odoo</a> lên thanh dấu trang của trình duyệt.</li>
-    <li><button class="primary" data-act="odooPrep">Chép dữ liệu phiếu</button> <span class="muted">(tiêu đề “${esc(title)}”, lời gửi, file Excel đã khoá)</span></li>
-    <li><a class="btn ghost" href="${ODOO_URL}" target="_blank" rel="noopener">Mở Odoo ↗</a> rồi bấm nút <b>📎 Điền phiếu VPP vào Odoo</b> trên thanh dấu trang. Odoo tự tạo đề nghị (Nháp) kèm file.</li>
-    <li>Kiểm tra lại trên Odoo, bấm <b>Gửi</b>.</li></ol>
-    <details><summary class="muted">Điền tay (nếu nút tự điền lỗi)</summary>
-    <ol><li><button class="ghost" data-act="dlDept">⬇ Tải file phiếu (Excel)</button></li><li>Ô <b>Tiêu đề</b>:${row("Tiêu đề", title)}</li>
-    <li>Tab <b>Mô tả</b>:${row("Mô tả", txt)}</li><li>Bấm <b>Tài Liệu Đính Kèm</b>, chọn file Excel (đã khoá) vừa tải; bấm <b>Gửi</b>.</li></ol></details></div>`;
-}
-
 function vOrder() {
   const d = M.depts.find(x => x.name && x.name === UI.dept), ok = d && hasSheet(d.name), s = ok ? d.name : "";
   const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
@@ -745,7 +720,7 @@ function vOrder() {
       ${om ? `<span>Người phụ trách <b>${esc(leadText(d)) || "<span style='color:var(--err)'>HR chưa chọn</span>"}</b></span><span><b>${who}</b> người đã đặt</span>` : `<label>Người điền ${inp(s, "I4", "text", { ph: "Gõ họ tên", disabled: ro, w: "190px" })}</label>`}</div>
     ${om ? `<div class="sub nopbar">${sub ? `✔ <b>${esc(sub.by_name || "")}</b> đã nộp phiếu lúc ${ago(sub.at)}. ${lead ? (M.locked ? "Đợt đã khoá." : `Cần sửa thì bấm <button class="ghost" data-act="moLai">Mở lại để sửa</button>`) : UI.hr ? `<button class="ghost" data-act="moLai">Mở lại cho phiếu này</button>` : "Cần sửa thì báo người phụ trách."}`
       : lead || UI.hr ? `Mọi người trong phiếu ghi số của mình ở cột <b>Bạn đặt</b>. Bạn là ${lead ? "người phụ trách" : "HR"}: xem cột <b>Người đặt</b>, sửa số của từng người nếu cần, xong thì bấm ${M.locked && !UI.hr ? "(đã khoá)" : `<button class="primary" data-act="nop">Nộp &amp; khoá phiếu</button>`} <span class="muted">(khoá sớm được; mở lại được đến hết ngày ${M.lockDay})</span>`
-      : `Ghi số bạn cần ở cột <b>Bạn đặt</b>, trang tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người. Người phụ trách sẽ tổng hợp và nộp phiếu.`}</div>${sub && boss ? vOdoo(d, s, st, sum, who) : ""}` : ""}
+      : `Ghi số bạn cần ở cột <b>Bạn đặt</b>, trang tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người. Người phụ trách sẽ tổng hợp và nộp phiếu.`}</div>` : ""}
     ${ro ? `<div class="warnbox" style="background:#FDECEA;color:var(--err)">🔒 ${M.locked ? esc(M.lockMsg) + " Cần sửa thì báo HR." : "Phiếu đã nộp, chỉ xem."}</div>` : ""}
     ${d.approved ? `<div class="warnbox">Phiếu này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}`;
   const groups = [...new Set(M.items.filter(it => it.code).map(it => it.group))];
@@ -1633,13 +1608,12 @@ view.addEventListener("click", async e => {
   else if (a === "goDept") { if (!UI.hr && b.dataset.d !== UI.dept) return; UI.dept = b.dataset.d; localStorage.setItem("vpp_dept", UI.dept); UI.tab = "order"; ORD = []; render(); window.scrollTo(0, 0); loadOrd().then(render); }
   else if (a === "nop" || a === "moLai") {
     const s = UI.dept, n = new Set(ORD.filter(o => o.qty > 0).map(o => o.email)).size;
-    if (a === "nop" && !await ask(`Nộp và khoá phiếu “${s}” cho ${kyText(M.open)}?\n${n} người đã đặt, ${deptStatus(M.depts.find(x => x.name === s)).n} món. Sau khi khoá, mọi người không sửa được nữa (bạn mở lại được đến hết ngày ${M.lockDay}).\nXong máy sẽ tải file phiếu để bạn gửi duyệt trên Odoo.`)) return;
+    if (a === "nop" && !await ask(`Nộp và khoá phiếu “${s}” cho ${kyText(M.open)}?\n${n} người đã đặt, ${deptStatus(M.depts.find(x => x.name === s)).n} món. Sau khi khoá, mọi người không sửa được nữa (bạn mở lại được đến hết ngày ${M.lockDay}).`)) return;
     if (a === "moLai" && !await ask(`Mở lại phiếu “${s}” để mọi người sửa tiếp? Sửa xong nhớ nộp lại.`)) return;
     if ([...edits.values()].some(x => !x.auto)) await save();
     const { error } = await sb.rpc(a === "nop" ? "nop_phieu" : "mo_lai_phieu", { p_sheet: s, p_mo: M.open });
     if (error) say("err", "Lỗi: " + error.message); else say("ok", a === "nop" ? `Đã nộp và khoá phiếu “${s}”.` : `Đã mở lại phiếu “${s}”.`);
     await loadOrd(); await pull(); rebuild(); render();
-    if (!error && a === "nop") { await downloadDept(); document.querySelector(".odoo")?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }
   else if (a === "addVp") {
     const miss = Object.keys(STAFF || {}).filter(v => !M.depts.some(d => d.name === v)).sort((x, y) => x.localeCompare(y, "vi")), free = M.depts.filter(d => !d.name);
@@ -1676,16 +1650,6 @@ view.addEventListener("click", async e => {
   else if (a === "pgClose") { UI.pgSel = null; render(); }
   else if (a === "export") exportAll();
   else if (a === "dlDept") downloadDept();
-  else if (a === "odooPrep") {
-    const d = M.depts.find(x => x.name && x.name === UI.dept); if (!d) return;
-    try {
-      const { sheets, fname } = deptBook(d), blob = await xlsxFrom(sheets);
-      const pay = "VPPODOO1:" + JSON.stringify({ type: ODOO_TYPE, title: ODOO_TITLE, html: ODOO_HTML, text: ODOO_TXT, fname, b64: await b64(await blob.arrayBuffer()) });
-      window.__odoo = pay; await navigator.clipboard.writeText(pay);
-      say("ok", `Đã chép dữ liệu phiếu (kèm ${fname}). Mở Odoo rồi bấm nút “📎 Điền phiếu VPP vào Odoo” trên thanh dấu trang.`);
-    } catch (e) { say("err", "Chưa chép được: " + e.message + ". Bấm lại nút Chép dữ liệu phiếu."); }
-  }
-  else if (a === "cp") { const el = b, v = el.dataset.v || ""; try { if (el.dataset.rich && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([v], { type: "text/plain" }), "text/html": new Blob([ODOO_HTML], { type: "text/html" }) })]); else await navigator.clipboard.writeText(v); } catch (e) { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } const o = el.textContent; el.textContent = "✔ Đã chép"; setTimeout(() => { el.textContent = o; }, 1500); }
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {
     const mo = UI.chotM || M.open;

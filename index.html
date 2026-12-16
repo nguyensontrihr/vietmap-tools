@@ -710,16 +710,26 @@ function xSection(s, ro) {
 const xTag = st => `<span class="tag ${st === "Đã đặt" ? "t-ok" : st === "Không đặt được" ? "t-no" : "t-w"}">${esc(st || "Chờ HR xử lý")}</span>`;
 
 // Gửi duyệt trên Odoo: Odoo không cho nhúng vào trang khác, nên mở tab mới + hướng dẫn, chép sẵn nội dung
+let ODOO_HTML = "";
 const ODOO_URL = "https://odoo25.vietmap.vn/web#cids=1&menu_id=627&active_id=18&model=multi.approval&view_type=form";
 function vOdoo(d, s, st, sum, who) {
-  const ky = kyText(M.open), title = `Đặt VPP ${ky} – ${s}`;
-  const body = [`Phiếu đặt văn phòng phẩm ${ky} – ${s}`, `Giao tới: ${d.addr || ""}`, `Số món: ${st.n}${st.x ? ` + ${st.x} ngoài danh mục` : ""}`, `Tạm tính: ${money(sum)}đ`, `Người phụ trách: ${leadText(d)}`, `Số người đặt: ${who}`, `Chi tiết: file Excel đính kèm.`].join("\n");
-  const row = (lb, v, show) => `<div class="ocp"><span class="muted">${lb}</span><span class="ov">${esc(show ?? v)}</span><button class="ghost" data-act="cp" data-v="${esc(v)}">Chép</button></div>`;
+  const ky = kyText(M.open), title = `Đặt VPP ${ky} – ${s}`, its = [];
+  for (const it of M.items) { const n = M.Q[s][it.i * 12 + M.open - 1]; if (n > 0) its.push({ name: it.name, unit: it.unit, n, price: it.price }); }
+  const head = [`Phiếu: ${s}`, `Kỳ đặt: ${ky}`, `Giao tới: ${d.addr || ""}`, `Người phụ trách: ${leadText(d)} · ${who} người đã đặt`, `Số món: ${st.n}${st.x ? ` (+ ${st.x} món ngoài danh mục, xem file)` : ""} · Tạm tính: ${money(sum)}đ`];
+  const txt = head.join("\n") + "\n\n" + its.map((x, k) => `${k + 1}. ${x.name}: ${x.n} ${x.unit}${x.price ? ` × ${money(x.price)}đ = ${money(x.n * x.price)}đ` : ""}`).join("\n") + "\n\nChi tiết: file Excel đính kèm.";
+  const td = 'style="border:1px solid #999;padding:3px 6px"', tr = 'style="border:1px solid #999;padding:3px 6px;text-align:right"';
+  const html = head.map(x => `<p>${esc(x)}</p>`).join("") + `<table style="border-collapse:collapse"><tr><th ${td}>STT</th><th ${td}>Tên hàng</th><th ${td}>ĐVT</th><th ${td}>SL</th><th ${td}>Đơn giá</th><th ${td}>Thành tiền</th></tr>`
+    + its.map((x, k) => `<tr><td ${tr}>${k + 1}</td><td ${td}>${esc(x.name)}</td><td ${td}>${esc(x.unit)}</td><td ${tr}>${x.n}</td><td ${tr}>${x.price ? money(x.price) : ""}</td><td ${tr}>${x.price ? money(x.n * x.price) : ""}</td></tr>`).join("")
+    + `<tr><td ${td} colspan="5"><b>Tổng tạm tính</b></td><td ${tr}><b>${money(sum)}</b></td></tr></table><p>Chi tiết: file Excel đính kèm.</p>`;
+  ODOO_HTML = html;
+  const row = (lb, v, show, rich) => `<div class="ocp"><span class="muted">${lb}</span><span class="ov">${esc(show ?? v)}</span><button class="ghost" data-act="cp" data-v="${esc(v)}"${rich ? ' data-rich="1"' : ""}>Chép</button></div>`;
   return `<div class="odoo"><b>Gửi duyệt trên Odoo</b>
     <ol><li><button class="ghost" data-act="dlDept">⬇ Tải file phiếu (Excel)</button> <span class="muted">(máy đã tự tải khi nộp; tải lại nếu cần)</span></li>
-    <li><a class="btn primary" href="${ODOO_URL}" target="_blank" rel="noopener">Mở Odoo – tạo đề nghị duyệt ↗</a> <span class="muted">(mở tab mới, đăng nhập Odoo nếu được hỏi)</span></li>
-    <li>Chép từng mục dán vào form Odoo:${row("Tiêu đề", title)}${row("Nội dung", body, body.replace(/\n/g, " · "))}${row("Tổng tiền", String(Math.round(sum)), money(sum) + "đ")}</li>
-    <li>Đính kèm file Excel vừa tải, rồi bấm gửi duyệt trên Odoo.</li></ol></div>`;
+    <li><a class="btn primary" href="${ODOO_URL}" target="_blank" rel="noopener">Mở Odoo – tạo đề nghị duyệt ↗</a> <span class="muted">(tab mới; ô <b>Loại</b> đã sẵn “HR_Đề xuất Cấp phát VPP &amp; DV khác”)</span></li>
+    <li>Ô <b>Tiêu đề</b>:${row("Tiêu đề", title)}</li>
+    <li>Tab <b>Mô tả</b> (chép cả bảng các món):${row("Mô tả", txt, `${its.length} món · ${money(sum)}đ`, 1)}</li>
+    <li>Bấm <b>Tài Liệu Đính Kèm</b>, chọn file Excel vừa tải.</li>
+    <li>Bấm <b>Gửi</b> trên Odoo.</li></ol></div>`;
 }
 
 function vOrder() {
@@ -1668,7 +1678,7 @@ view.addEventListener("click", async e => {
   else if (a === "pgClose") { UI.pgSel = null; render(); }
   else if (a === "export") exportAll();
   else if (a === "dlDept") downloadDept();
-  else if (a === "cp") { const el = b, v = el.dataset.v || ""; try { await navigator.clipboard.writeText(v); } catch (e) { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } const o = el.textContent; el.textContent = "✔ Đã chép"; setTimeout(() => { el.textContent = o; }, 1500); }
+  else if (a === "cp") { const el = b, v = el.dataset.v || ""; try { if (el.dataset.rich && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([v], { type: "text/plain" }), "text/html": new Blob([ODOO_HTML], { type: "text/html" }) })]); else await navigator.clipboard.writeText(v); } catch (e) { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } const o = el.textContent; el.textContent = "✔ Đã chép"; setTimeout(() => { el.textContent = o; }, 1500); }
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {
     const mo = UI.chotM || M.open;

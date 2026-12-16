@@ -100,6 +100,8 @@
   .ot .sm { display:none; }
   .brand button { border:0; background:none; padding:0; font:inherit; color:inherit; } .brand .tool:empty { display:none; }
   .hi { font-size:22px; margin:6px 0 16px; color:#1C2A3F; }
+  .pwbox { position:relative; display:block; } .pwbox input { width:100%; padding-right:40px !important; box-sizing:border-box; }
+  .pwbox .eye { position:absolute; right:4px; top:50%; transform:translateY(-50%); background:none; border:0; padding:4px 6px; font-size:16px; cursor:pointer; line-height:1; }
   .tools { display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:14px; max-width:1060px; }
   .tool-t { display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:3px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; color:#1C2A3F; min-height:172px; }
   .tool-t:not(:disabled):hover { border-color:var(--blue2); } .tool-t:focus-visible { outline:2px solid var(--blue2); outline-offset:2px; }
@@ -169,9 +171,8 @@
 <dialog id="askDlg"><form method="dialog"><p id="askMsg" style="margin:0 0 16px;white-space:pre-line;font-size:14.5px;line-height:1.5"></p>
   <div class="row"><button class="primary" value="ok" id="askOk">Đồng ý</button><button class="ghost" value="">Huỷ</button></div></form></dialog>
 <dialog id="pwDlg"><form method="dialog" id="pwForm"><h2 id="pwTitle">Đổi mật khẩu</h2>
-  <label>Mật khẩu mới (ít nhất 6 ký tự)<input id="pw1" type="password" autocomplete="new-password"></label>
-  <label>Nhập lại mật khẩu mới<input id="pw2" type="password" autocomplete="new-password"></label>
-  <label class="ck"><input type="checkbox" id="pwShow"> Hiện mật khẩu</label>
+  <label>Mật khẩu mới (ít nhất 6 ký tự)<span class="pwbox"><input id="pw1" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" title="Hiện / ẩn mật khẩu">👁</button></span></label>
+  <label>Nhập lại mật khẩu mới<span class="pwbox"><input id="pw2" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" title="Hiện / ẩn mật khẩu">👁</button></span></label>
   <div class="er" id="pwErr" role="alert"></div>
   <div class="row"><button class="primary" id="pwOk">Lưu mật khẩu</button><button type="button" class="ghost" id="pwNo">Huỷ</button></div></form></dialog>
 <main id="view"><div class="card first"><h2>Đang tải…</h2><p class="sub">Nếu trang đứng ở đây lâu, hãy tải lại trang (F5).</p></div></main>
@@ -658,8 +659,8 @@ const ICO = {
 };
 const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="goTool" data-t="${tab}">
     <svg viewBox="0 0 24 24" aria-hidden="true">${ICO[ico]}</svg><span class="tn">${name}</span><span class="td">${desc}</span><span class="tf">${foot}</span></button>`;
-const toolTiles = f => tile("sign", "Chữ ký Outlook", "Tạo chữ ký email đúng mẫu công ty", "/sign", f) + tile("qr", "Tạo QR", "Mã QR danh bạ, quét là lưu được số", "/qr", f) + tile("card", "Thẻ nhân viên", UI.hr ? "Tạo và in thẻ, xử lý ảnh thẻ" : "Xem thẻ của bạn", "/card", f);
-const vNv = () => `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1><div class="tools">${toolTiles("Của riêng bạn, chỉ xem")}</div>`;
+const toolTiles = f => tile("card", "Chữ ký, QR &amp; thẻ nhân viên", UI.hr ? "Chữ ký Outlook, mã QR danh bạ, tạo và in thẻ nhân viên" : "Chữ ký Outlook, mã QR danh bạ, thẻ nhân viên của bạn", "/sign", f);
+const vNv = () => `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1><div class="tools"><button class="tool-t" disabled><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.vpp}</svg><span class="tn">Đặt VPP</span><span class="td">Văn phòng phẩm và hoá phẩm hằng tháng</span><span class="tf">${UI.dept ? `Phiếu “${esc(UI.dept)}” chưa có trong danh sách phiếu.` : "Bạn chưa được gắn vào phiếu đặt nào."} Báo HR để được thêm.</span></button>${toolTiles("Của riêng bạn, chỉ xem")}</div>`;
 function vCover() {
   const ai = UI.hr ? "Cho cả danh sách nhân viên" : "Của riêng bạn, chỉ xem", d = M.depts.find(x => x.name && x.name === UI.dept);
   let f = `Đặt cho ${kyText(M.open)} · hạn ${esc(M.deadline)}`;
@@ -1322,7 +1323,7 @@ function loginCard() {
   return `<div class="card first" style="max-width:460px;margin:40px auto"><h2 style="font-size:22px">Vietmap Tools by HR</h2>
   <p class="sub">Dùng email đã được HR cấp quyền. Lần đầu dùng mật khẩu mặc định HR cung cấp, vào xong nên bấm <b>Đổi mật khẩu</b> ở góc trên.</p>
   <label class="lbl" for="auEm">Email</label><input id="auEm" class="t" type="email" autocomplete="username" style="width:100%" value="${esc(localStorage.getItem("vpp_email") || "")}">
-  <label class="lbl" for="auPw" style="display:block;margin-top:10px">Mật khẩu</label><input id="auPw" class="t" type="password" autocomplete="current-password" style="width:100%">
+  <label class="lbl" for="auPw" style="display:block;margin-top:10px">Mật khẩu</label><span class="pwbox"><input id="auPw" class="t" type="password" autocomplete="current-password" style="width:100%"><button type="button" class="eye" aria-label="Hiện mật khẩu" title="Hiện / ẩn mật khẩu">👁</button></span>
   <div class="row" style="margin-top:14px"><button class="primary" data-act="signin">Đăng nhập</button></div>
   <p class="sub" style="margin-top:14px"><a href="#" data-act="forgot">Quên mật khẩu?</a></p></div>`;
 }
@@ -1367,10 +1368,14 @@ async function afterLogin(session) {
   if (reqs.length && await ask(`Có ${reqs.length} yêu cầu đang chờ HR xử lý: ${reqText()}. Xem ngay?`)) { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
 }
 function newPassword(title) {
-  $("pwTitle").textContent = title; $("pwForm").reset(); $("pw1").type = $("pw2").type = "password"; $("pwErr").textContent = "";
+  $("pwTitle").textContent = title; $("pwForm").reset(); $("pw1").type = $("pw2").type = "password"; document.querySelectorAll("#pwDlg .eye").forEach(b => { b.textContent = "👁"; }); $("pwErr").textContent = "";
   if (!$("pwDlg").open) $("pwDlg").showModal(); $("pw1").focus();
 }
-$("pwShow").onchange = e => { $("pw1").type = $("pw2").type = e.target.checked ? "text" : "password"; };
+document.addEventListener("click", e => {                       // nút 👁 ẩn/hiện mật khẩu
+  const b = e.target.closest(".eye"); if (!b) return; e.preventDefault();
+  const i = b.parentElement.querySelector("input"), show = i.type === "password";
+  i.type = show ? "text" : "password"; b.textContent = show ? "🙈" : "👁"; b.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu"); i.focus();
+});
 $("pwNo").onclick = () => $("pwDlg").close();
 $("pwForm").onsubmit = async e => {
   e.preventDefault();

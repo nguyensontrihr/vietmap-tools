@@ -9,6 +9,10 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; font-size:13.5px; color:#1C2A3F; background:var(--bg); }
   .top { position:sticky; top:0; z-index:20; }
+  .bell { width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:#fff; color:#1E4E8C; display:grid; place-items:center; cursor:pointer; position:relative; padding:0; } .bell.hide { display:none; }
+  .bell:hover { background:#F1F5FB; } .bell:focus-visible { outline:2px solid #1E6FD9; outline-offset:2px; } .bell svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .bell .n { position:absolute; top:-5px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#D92D20; color:#fff; font-size:11px; font-weight:700; display:grid; place-items:center; border:2px solid #fff; } .bell .n.hide { display:none; }
+  #notiDlg .empty { color:var(--muted); justify-content:center; }
   .acct { position:relative; } .acct.hide { display:none; }
   .ava { width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:#EEF3FB; color:#1E4E8C; display:grid; place-items:center; cursor:pointer; position:relative; padding:0; }
   .ava:hover { background:#E1EBF8; } .ava:focus-visible { outline:2px solid #1E6FD9; outline-offset:2px; } .ava svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
@@ -120,6 +124,12 @@
   .mstrip { display:grid; grid-template-columns:repeat(12,1fr); gap:4px; margin-top:8px; }
   .mstrip div { border-radius:6px; background:#F3F6FB; padding:5px 2px; text-align:center; font-size:11.5px; color:var(--muted); line-height:1.3; font-variant-numeric:tabular-nums; }
   .mstrip div b { display:block; color:#1C2A3F; font-size:12px; } .mstrip div.cur { background:#FFF4DE; outline:1px solid #F2C46D; }
+  #notiDlg { width:min(440px,calc(100vw - 32px)); padding:0; overflow:hidden; }
+  #notiDlg h2 { margin:0; padding:16px 20px; font-size:16.5px; background:#0B4EA2; color:#fff; display:flex; gap:8px; align-items:center; }
+  #notiDlg ul { list-style:none; margin:0; padding:6px 20px; max-height:60vh; overflow:auto; }
+  #notiDlg li { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); font-size:14px; line-height:1.5; } #notiDlg li:last-child { border-bottom:0; }
+  #notiDlg li .ic { flex:none; font-size:20px; line-height:1.2; } #notiDlg li b { display:block; color:#1C2A3F; } #notiDlg li span { color:#3D4B60; white-space:pre-line; overflow-wrap:anywhere; }
+  #notiDlg .row { padding:12px 20px 16px; border-top:1px solid var(--line); margin:0; justify-content:flex-end; }
   .notice { display:flex; align-items:center; gap:10px; background:linear-gradient(90deg,#FFF8E6,#FFFDF6); border:1px solid #F2D79B; border-left:4px solid #E9A23B; border-radius:10px; padding:9px 14px; margin-bottom:10px; color:#5B3E07; }
   .notice .ic { font-size:18px; } .notice input { flex:1; background:transparent; border:1px dashed #E2C27A; }
   .tool-t { display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:3px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; color:#1C2A3F; min-height:172px; }
@@ -178,16 +188,19 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.0.1</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.1</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <span class="pend hide" id="pend"></span>
+  <button class="bell hide" id="bellBtn" title="Việc cần xử lý và thông báo" aria-label="Việc cần xử lý và thông báo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2 2 0 0 0 4 0"/></svg><span class="n hide" id="bellN"></span></button>
   <div class="acct hide" id="acct"><button class="ava" id="avaBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" title="Tài khoản"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.900-5.800 7.500-5.800s6.500 2 7.500 5.800"/></svg><span class="bdg hide" id="avaBdg">Admin</span></button>
     <div class="acct-menu" id="acctMenu" role="menu" hidden><div class="acct-h"><b id="amName"></b><span id="amMail"></span><span class="acct-role" id="amRole"></span></div>
       <button id="modeBtn" role="menuitem" class="hide"></button><button id="pw" role="menuitem">Đổi mật khẩu</button><button id="login" role="menuitem">Đăng xuất</button></div></div>
 </header>
 <nav id="tabs"></nav><nav id="tabs2" class="sub2 hide"></nav></div>
 <div class="msg" id="msg" role="status" aria-live="polite" title="Bấm để ẩn"></div>
+<dialog id="notiDlg" aria-labelledby="notiH"><form method="dialog"><h2 id="notiH"><span aria-hidden="true">🔔</span> Thông báo</h2><ul id="notiList"></ul>
+  <div class="row"><button class="ghost hide" value="go" id="notiGo">Xem yêu cầu</button><button class="primary" value="ok" id="notiOk">Đã xem</button></div></form></dialog>
 <dialog id="askDlg"><form method="dialog"><p id="askMsg" style="margin:0 0 16px;white-space:pre-line;font-size:14.5px;line-height:1.5"></p>
   <div class="row"><button class="primary" value="ok" id="askOk">Đồng ý</button><button class="ghost" value="">Huỷ</button></div></form></dialog>
 <dialog id="pwDlg"><form method="dialog" id="pwForm"><h2 id="pwTitle">Đổi mật khẩu</h2>
@@ -652,7 +665,8 @@ function render() {
   renderWait = false;
   if (UI.tab !== "rep" && !TABS.some(t => t[0] === UI.tab && (!t[2] || UI.hr))) UI.tab = "home";
   renderTabs();
-  $("acct").classList.toggle("hide", !me);
+  $("acct").classList.toggle("hide", !me); $("bellBtn").classList.toggle("hide", !me);
+  { const n = me ? (UI.hr ? reqs.length : 0) + NOTI_NEW : 0; $("bellN").textContent = n > 99 ? "99+" : n; $("bellN").classList.toggle("hide", !n); $("bellBtn").setAttribute("aria-label", n ? `Việc cần xử lý và thông báo: ${n} mục mới` : "Việc cần xử lý và thông báo"); }
   if (me) {
     $("amName").textContent = me.full_name || me.email.split("@")[0]; $("amMail").textContent = me.email;
     $("amRole").textContent = UI.hr ? "Giao diện admin (HR)" : "Người dùng"; $("amRole").classList.toggle("adm", UI.hr);
@@ -1613,9 +1627,38 @@ async function afterLogin(session) {
   say("", ""); render();
   try { const c = await sb.rpc("so_cap_duoi"); MGR = c.error ? 0 : +c.data || 0; } catch (e) { MGR = 0; }
   try { await loadStaff(); await loadAll(); await loadOrdY(); render(); } catch (e) { say("err", "Không tải được dữ liệu: " + ((e && e.message) || e)); }
-  if (!UI.hr) return;
-  reqs = await getReqs(); render();
-  if (reqs.length && await ask(`Có ${reqs.length} yêu cầu đang chờ HR xử lý: ${reqText()}. Xem ngay?`)) { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
+  if (UI.hr) { reqs = await getReqs(); render(); }
+  await notiPop();
+}
+// ---- Thông báo quan trọng: hiện thành popup ngay sau khi đăng nhập (mỗi nội dung chỉ hiện 1 lần trên máy, riêng yêu cầu chờ HR thì hiện mỗi lần còn tồn) ----
+const notiSeen = k => { try { return localStorage.getItem("vt_seen_" + k) === "1"; } catch (e) { return false; } };
+const notiMark = k => { try { localStorage.setItem("vt_seen_" + k, "1"); } catch (e) { } };
+const hashS = t => { let h = 0; for (const c of String(t)) h = (h * 31 + c.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
+let NOTI_NEW = 0;
+async function notiPop(all) {
+  if (!me) return;
+  if (all && UI.hr) { reqs = await getReqs(); }
+  const it = [], seen = [], notiSeen2 = k => !all && notiSeen(k);
+  // 1. thông báo HR đặt trong Cài đặt (ô B29)
+  try { const t = book ? T(V(SH.CD, "B29")) : ""; const k = "tb_" + hashS(t); if (t && !notiSeen2(k)) { it.push(["📢", "Thông báo từ HR", t]); seen.push(k); } } catch (e) { }
+  // 2. kết quả yêu cầu của chính mình
+  try {
+    const { data } = await sb.from("requests").select("id,kind,status,note,done_at").eq("email", me.email).neq("status", "cho").order("done_at", { ascending: false }).limit(5);
+    (data || []).forEach(x => { const k = "rq_" + x.id + "_" + x.status; if (notiSeen2(k)) return; seen.push(k);
+      it.push(x.status === "xong" ? ["✅", x.kind === "pw" ? "Đã đặt lại mật khẩu" : "Yêu cầu đổi thông tin đã được duyệt", x.kind === "pw" ? "HR đã đặt lại mật khẩu về mặc định. Vào xong nhớ bấm Đổi mật khẩu." : "Chữ ký, mã QR và thẻ nhân viên đã cập nhật theo thông tin mới."]
+        : ["⚠️", x.kind === "pw" ? "Yêu cầu quên mật khẩu chưa được xử lý" : "Yêu cầu đổi thông tin chưa được duyệt", x.note ? "Lý do: " + x.note : "Liên hệ HR nếu cần."]); });
+  } catch (e) { }
+  // 3. HR: yêu cầu đang chờ xử lý
+  const hrq = UI.hr && reqs.length;
+  if (hrq) it.unshift(["📥", `${reqs.length} yêu cầu đang chờ HR xử lý`, reqText()]);
+  if (!it.length && !all) { NOTI_NEW = 0; render(); return; }
+  $("notiH").lastChild.textContent = all ? " Việc cần xử lý & thông báo" : " Thông báo";
+  $("notiList").innerHTML = !it.length ? `<li class="empty">Không có việc nào cần xử lý. 🎉</li>` : it.map(([ic, h, t]) => `<li><span class="ic" aria-hidden="true">${ic}</span><div><b>${esc(h)}</b><span>${esc(t)}</span></div></li>`).join("");
+  $("notiGo").classList.toggle("hide", !hrq);
+  const d = $("notiDlg"); if (d.open) d.close();
+  const v = await new Promise(res => { d.onclose = () => res(d.returnValue); d.returnValue = ""; d.showModal(); $(hrq ? "notiGo" : "notiOk").focus(); });
+  seen.forEach(notiMark); NOTI_NEW = 0; render();
+  if (v === "go") { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
 }
 function newPassword(title) {
   $("pwTitle").textContent = title; $("pwForm").reset(); $("pw1").type = $("pw2").type = "password"; document.querySelectorAll("#pwDlg .eye").forEach(b => { b.textContent = "👁"; }); $("pwErr").textContent = "";
@@ -1645,6 +1688,7 @@ $("login").onclick = async () => {
   await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ALL = []; ORD = []; ORDY = []; MGR = 0; REP = { yr: 0, mo: 0, data: null, err: "" }; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
 };
 $("goHome").onclick = () => { if (me) { UI.tab = "home"; render(); window.scrollTo(0, 0); } };
+$("bellBtn").onclick = () => { acctMenu(false); notiPop(true); };
 $("pw").onclick = () => { acctMenu(false); newPassword("Đổi mật khẩu"); };
 function acctMenu(open) { const m = $("acctMenu"); m.hidden = !open; $("avaBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open) $("modeBtn").classList.contains("hide") ? $("pw").focus() : $("modeBtn").focus(); }
 $("avaBtn").onclick = e => { e.stopPropagation(); acctMenu($("acctMenu").hidden); };

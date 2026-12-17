@@ -931,7 +931,6 @@ function vDash(s, cur, who, om) {
 }
 function vNotice() {
   const t = T(V(SH.CD, "B29"));
-  if (UI.hr) return `<div class="notice"><span class="ic" aria-hidden="true">📢</span>${inp(SH.CD, "B29", "text", { ph: "Thông báo cho mọi phiếu (HR gõ ở đây; để trống thì mọi người không thấy hàng này)", w: "100%" })}</div>`;
   return t ? `<div class="notice" role="status"><span class="ic" aria-hidden="true">📢</span><span>${esc(t)}</span></div>` : "";
 }
 function vOrder() {
@@ -1143,7 +1142,9 @@ function vCat() {
 function vSet() {
   const c = (r, k, o) => inp(SH.CD, r, k, o);
   const months = Array.from({ length: 12 }, (_, i) => String(i + 1));
-  let h = `<div class="card"><div class="row"><h3 style="margin:0">Nhập dữ liệu từ file Excel</h3><div class="grow"></div><label class="ghost" style="cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:8px">Chọn file Dat_VPP_2027.xlsx… <input type="file" id="impFile" accept=".xlsx" style="display:none"></label></div><p class="sub" style="margin:6px 0 0">Dùng 1 lần khi chuyển từ file Excel sang web (hoặc khôi phục). Trang chép Cài đặt, Danh mục, số đặt của các phòng, dấu Đã duyệt, số đã chốt; ô trùng sẽ bị ghi đè.</p></div>`;
+  let h = `<div class="card"><h3 style="margin:0 0 6px">📢 Thông báo đầu phiếu đặt</h3><p class="sub" style="margin:0 0 8px">Hiện ở đầu mọi phiếu đặt, người dùng chỉ xem. Xoá trống thì hàng thông báo ẩn đi.</p>
+    <div class="notice" style="margin:0">${c("B29", "text", { ph: "Gõ thông báo… (để trống = không hiện)", w: "100%" })}</div></div>`;
+  h += `<div class="card"><div class="row"><h3 style="margin:0">Nhập dữ liệu từ file Excel</h3><div class="grow"></div><label class="ghost" style="cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:8px">Chọn file Dat_VPP_2027.xlsx… <input type="file" id="impFile" accept=".xlsx" style="display:none"></label></div><p class="sub" style="margin:6px 0 0">Dùng 1 lần khi chuyển từ file Excel sang web (hoặc khôi phục). Trang chép Cài đặt, Danh mục, số đặt của các phòng, dấu Đã duyệt, số đã chốt; ô trùng sẽ bị ghi đè.</p></div>`;
   h += `<div class="card"><h2>Cài đặt</h2>` + (M.auto ? `<p class="sub">Từ ngày 1 đến ngày khoá của tháng này, các phòng đặt hàng cho <b>tháng sau</b>; qua ngày khoá thì tự khoá. Phòng nộp trễ: chọn tháng cần đặt ở ô “HR mở tay” để mở lại, xong thì chọn ô trống.</p>
     <div class="row"><div><div class="lbl">Năm nhận hàng</div>${c("B3", "num", { w: "90px" })}</div>
     <div><div class="lbl">Ngày khoá hằng tháng</div>${c("I3", "day", { w: "70px" })}</div>

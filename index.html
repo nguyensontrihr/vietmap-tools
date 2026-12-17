@@ -103,6 +103,15 @@
   .pwbox { position:relative; display:block; } .pwbox input { width:100%; padding-right:40px !important; box-sizing:border-box; }
   .pwbox .eye { position:absolute; right:4px; top:50%; transform:translateY(-50%); background:none; border:0; padding:4px 6px; font-size:16px; cursor:pointer; line-height:1; }
   .tools { display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:14px; max-width:1060px; }
+  .dash { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:10px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .kpi .k { font-size:12.5px; color:var(--muted); } .kpi .v { font-size:22px; font-weight:700; color:#1C2A3F; margin-top:2px; font-variant-numeric:tabular-nums; } .kpi .s { font-size:12.5px; color:var(--muted); margin-top:2px; }
+  .kpi .up { color:#B42318; } .kpi .dn { color:#067647; }
+  .mstrip { display:grid; grid-template-columns:repeat(12,1fr); gap:4px; margin-top:8px; }
+  .mstrip div { border-radius:6px; background:#F3F6FB; padding:5px 2px; text-align:center; font-size:11.5px; color:var(--muted); line-height:1.3; font-variant-numeric:tabular-nums; }
+  .mstrip div b { display:block; color:#1C2A3F; font-size:12px; } .mstrip div.cur { background:#FFF4DE; outline:1px solid #F2C46D; }
+  .notice { display:flex; align-items:center; gap:10px; background:linear-gradient(90deg,#FFF8E6,#FFFDF6); border:1px solid #F2D79B; border-left:4px solid #E9A23B; border-radius:10px; padding:9px 14px; margin-bottom:10px; color:#5B3E07; }
+  .notice .ic { font-size:18px; } .notice input { flex:1; background:transparent; border:1px dashed #E2C27A; }
   .tool-t { display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:3px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; color:#1C2A3F; min-height:172px; }
   .tool-t:not(:disabled):hover { border-color:var(--blue2); } .tool-t:focus-visible { outline:2px solid var(--blue2); outline-offset:2px; }
   .tool-t:disabled { opacity:1; background:transparent; color:var(--muted); }
@@ -159,7 +168,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.8</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.9</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <button class="ghost hide" id="pw">Đổi mật khẩu</button>
@@ -688,6 +697,142 @@ const tile = (ico, name, desc, tab, foot) => `<button class="tool-t" data-act="g
     <svg viewBox="0 0 24 24" aria-hidden="true">${ICO[ico]}</svg><span class="tn">${name}</span><span class="td">${desc}</span><span class="tf">${foot}</span></button>`;
 const repTile = () => UI.hr || MGR ? tile("rep", "Báo cáo VPP", UI.hr ? "Chi phí đặt VPP toàn công ty theo tháng, phòng ban, người, món" : `Chi phí đặt VPP của ${MGR} người thuộc quyền quản lý của bạn`, "rep", "Theo tháng, phòng ban, người, món") : "";
 const toolTiles = f => tile("card", "Chữ ký, QR &amp; thẻ nhân viên", UI.hr ? "Chữ ký Outlook, mã QR danh bạ, tạo và in thẻ nhân viên" : "Chữ ký Outlook, mã QR danh bạ, thẻ nhân viên của bạn", "/sign", f);
+// ======================= IMPORT & ĐỐI SOÁT (HR): Danh sách nhân viên, Danh mục món =======================
+// Đọc file Excel, so với dữ liệu đang có, cho HR xem trước: người/món mới, thay đổi, không còn trong file. Bấm Cập nhật mới ghi.
+const NVF = [["vung", "MÃ VÙNG"], ["msnv", "MSNV"], ["ho_ten", "Họ và tên", "Họ tên"], ["van_phong", "Văn phòng"], ["bu", "BU"], ["phong_ban", "Phòng ban"], ["teams", "Teams", "Team"], ["chuc_danh", "Chức danh"],
+  ["email", "Email Công ty", "Email"], ["title", "Title"], ["quan_ly", "Quản lý trực tiếp"], ["email_quan_ly", "Email Line Manager"], ["gioi_tinh", "Giới tính"], ["dien_thoai", "PHONE NUMBER", "Điện thoại", "Số điện thoại"],
+  ["ngay_nhan_viec", "NGÀY NHẬN VIỆC"], ["ket_thuc_thu_viec", "NGÀY KẾT THÚC THỬ VIỆC"], ["lo_trinh", "LỘ TRÌNH ĐÀO TẠO"], ["odoo", "Upload Odoo"], ["vp_lam_viec", "Văn phòng làm việc", "VP làm việc"], ["phieu_vpp", "Phiếu VPP"]];
+const DMF = [["code", "Mã món", "Mã", "Mã hàng", "Mã SP"], ["group", "Nhóm", "Nhóm hàng"], ["name", "Tên món", "Tên", "Tên hàng", "Tên sản phẩm"], ["unit", "ĐVT", "Đơn vị", "Đơn vị tính"],
+  ["price", "Đơn giá (gồm VAT)", "Đơn giá", "Giá"], ["ncc", "Nhà cung cấp", "NCC"], ["status", "Trạng thái"], ["note", "Ghi chú"]];
+const DMC = { code: "B", group: "C", name: "D", unit: "E", price: "F", ncc: "G", status: "H", note: "I" };
+let IMP = null;     // { kind, file, sheet, cols, add, chg, miss, warn, delMiss, skipBlank }
+const hkey = t => fold(t).replace(/[^a-z0-9]/g, "");
+const xDate = n => { const d = new Date(Math.round((n - 25569) * 864e5)); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`; };
+// chọn sheet + dòng tiêu đề khớp nhiều cột nhất (sheet ẩn “Tổng” không bao giờ đọc – SKIP_READ)
+async function impRead(file, F) {
+  const bk = await loadBook(await file.arrayBuffer()), keys = new Map();
+  F.forEach(f => f.slice(1).forEach(t => keys.set(hkey(t), f[0])));
+  let best = null;
+  for (const s of bk.names) {
+    const c = bk.cells[s]; if (!c) continue;
+    const grid = new Map(); for (const [ref, v] of c) { const r = +ref.replace(/^[A-Z]+/, ""), col = colIdx(ref); if (!grid.has(r)) grid.set(r, new Map()); grid.get(r).set(col, v); }
+    for (let r = 1; r <= 15; r++) {
+      const row = grid.get(r); if (!row) continue;
+      const map = {}; for (const [col, v] of row) { const k = keys.get(hkey(v)); if (k && !Object.values(map).includes(k)) map[col] = k; }
+      const n = Object.keys(map).length; if (n >= 3 && (!best || n > best.n)) best = { s, r, n, map, grid };
+    }
+  }
+  if (!best) throw new Error("Không tìm thấy dòng tiêu đề (cần ít nhất 3 cột có tên như trong danh sách).");
+  const rows = [], last = Math.max(...best.grid.keys());
+  for (let r = best.r + 1; r <= last; r++) {
+    const row = best.grid.get(r); if (!row) continue;
+    const o = { _r: r }; let any = false;
+    for (const [col, k] of Object.entries(best.map)) { const v = row.get(+col); if (v != null && v !== "") { o[k] = v; any = true; } }
+    if (any) rows.push(o);
+  }
+  return { sheet: best.s, cols: Object.values(best.map), rows };
+}
+const impText = (k, v) => {
+  if (v == null) return "";
+  if (typeof v === "number") { if (/^(ngay_nhan_viec|ket_thuc_thu_viec)$/.test(k) && v > 20000 && v < 80000) return xDate(v); const s = String(v); return k === "dien_thoai" && /^\d{9}$/.test(s) ? "0" + s : s; }
+  return T(v);
+};
+async function impNv(file) {
+  const r = await impRead(file, NVF);
+  if (!r.cols.includes("email")) throw new Error("File thiếu cột Email Công ty – không đối soát được.");
+  const cur = []; for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("employees").select("*").order("id").range(i, i + 999); if (error) throw error; cur.push(...data); if (data.length < 1000) break; }
+  const byE = new Map(cur.map(p => [T(p.email).toLowerCase(), p])), seen = new Set(), add = [], chg = [], warn = [];
+  const vps = new Set(M.addrs.filter(a => a.name).flatMap(a => [a.full, a.name]).filter(Boolean)), phs = new Set(M.depts.filter(d => d.name).map(d => d.name));
+  const cols = r.cols.filter(k => k !== "email");
+  for (const x of r.rows) {
+    const e = impText("email", x.email).toLowerCase(), o = {};
+    if (!EMAIL_RE.test(e)) { if (x.ho_ten) warn.push(`Dòng ${x._r}: ${impText("ho_ten", x.ho_ten)} – thiếu hoặc sai email, bỏ qua.`); continue; }
+    if (seen.has(e)) { warn.push(`Dòng ${x._r}: ${e} trùng dòng trên, bỏ qua.`); continue; }
+    seen.add(e);
+    for (const k of cols) o[k] = impText(k, x[k]);
+    if (o.vp_lam_viec && !vps.has(o.vp_lam_viec)) { warn.push(`${e}: Văn phòng làm việc “${o.vp_lam_viec}” chưa có ở Cài đặt mục 1 – giữ giá trị cũ.`); delete o.vp_lam_viec; }
+    if (o.phieu_vpp && !phs.has(o.phieu_vpp)) { warn.push(`${e}: Phiếu VPP “${o.phieu_vpp}” không có – để máy tự gắn theo BU + Phòng ban.`); delete o.phieu_vpp; }
+    const p = byE.get(e);
+    if (!p) { add.push(Object.assign({ email: e }, o)); continue; }
+    const d = []; for (const k of Object.keys(o)) { const a = T(p[k]), b = o[k]; if (a !== b) d.push([k, a, b]); }
+    if (d.length) chg.push({ id: p.id, name: p.ho_ten, email: e, d });
+  }
+  const miss = cur.filter(p => !seen.has(T(p.email).toLowerCase()));
+  IMP = { kind: "nv", file: file.name, sheet: r.sheet, cols: r.cols, add, chg, miss, warn, delMiss: false, skipBlank: true };
+}
+async function impDm(file) {
+  const r = await impRead(file, DMF);
+  if (!r.cols.includes("code") && !r.cols.includes("name")) throw new Error("File thiếu cột Mã món và Tên món.");
+  const items = M.items.filter(it => it.code || it.name), byC = new Map(), byN = new Map(), seen = new Set(), add = [], chg = [], warn = [];
+  items.forEach(it => { if (it.code) byC.set(fold(it.code), it); if (it.name) byN.set(fold(it.name), it); });
+  const cols = r.cols.filter(k => k !== "code" || !r.cols.includes("code") ? true : true);
+  for (const x of r.rows) {
+    const o = {}; for (const k of cols) o[k] = k === "price" ? (typeof x[k] === "number" ? x[k] : x[k] == null ? "" : (N(+String(x[k]).replace(/[^\d]/g, "")) || "")) : impText(k, x[k]);
+    if (!o.code && !o.name) continue;
+    const it = (o.code && byC.get(fold(o.code))) || (o.name && byN.get(fold(o.name)));
+    if (it && seen.has(it.i)) { warn.push(`Dòng ${x._r}: ${o.code || o.name} trùng dòng trên, bỏ qua.`); continue; }
+    if (o.status && !["Đang dùng", "Ngưng"].includes(o.status)) o.status = /ngung|ngừng/i.test(fold(o.status)) ? "Ngưng" : "Đang dùng";
+    if (o.ncc && !M.nccNames.includes(o.ncc)) warn.push(`${o.code || o.name}: nhà cung cấp “${o.ncc}” chưa có ở Cài đặt mục 2 – món sẽ không lên phiếu NCC.`);
+    if (!it) { add.push(o); continue; }
+    seen.add(it.i);
+    const d = []; for (const k of Object.keys(o)) { const a = k === "price" ? (it.priceRaw ?? "") : it[k], b = o[k]; if (String(a ?? "") !== String(b ?? "")) d.push([k, a ?? "", b]); }
+    if (d.length) chg.push({ it, name: it.name, email: it.code, d });
+  }
+  const miss = items.filter(it => it.code && !seen.has(it.i) && it.status !== "Ngưng");
+  const free = M.items.filter(it => !(it.code || it.name || it.group || it.unit || it.priceRaw !== null || it.ncc)).length;
+  if (add.length > free) warn.push(`Chỉ còn ${free} dòng trống trong Danh mục (tối đa ${N_ITEM} món) – ${add.length - free} món mới sẽ không thêm được.`);
+  IMP = { kind: "dm", file: file.name, sheet: r.sheet, cols: r.cols, add, chg, miss, warn, delMiss: false, skipBlank: true };
+}
+const IMPL = { nv: Object.fromEntries(NVF.map(f => [f[0], f[1]])), dm: Object.fromEntries(DMF.map(f => [f[0], f[1]])) };
+const impVal = (k, v) => k === "price" && v !== "" && v != null ? money(+v) : (v === "" || v == null ? "(trống)" : String(v));
+function vImp(kind) {
+  const nv = kind === "nv", L = IMPL[kind];
+  let h = `<div class="card"><div class="row"><h3 style="margin:0">Import & đối soát ${nv ? "danh sách nhân viên" : "danh mục món"}</h3><div class="grow"></div>
+    <label class="ghost" style="cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:8px">Chọn file Excel (.xlsx)… <input type="file" data-imp="${kind}" accept=".xlsx" style="display:none"></label></div>
+    <p class="sub" style="margin:6px 0 0">${nv ? "Dùng file danh sách nhân sự (sheet Danh Sách). Khớp theo <b>Email Công ty</b>. Chỉ so các cột có trong file; cột Phiếu VPP không có thì máy tự gắn theo BU + Phòng ban." : "Khớp theo <b>Mã món</b> (không có mã thì theo Tên món). Chỉ so các cột có trong file. Món không còn trong file không bị xoá, chỉ có thể chọn “Ngưng”."} Xem trước, chưa ghi gì cho tới khi bấm Cập nhật.</p>`;
+  const I = IMP && IMP.kind === kind ? IMP : null;
+  if (!I) return h + `</div>`;
+  const chg = I.chg.map(c => ({ ...c, d: c.d.filter(([, , b]) => !(I.skipBlank && (b === "" || b == null))) })).filter(c => c.d.length);
+  const nd = chg.reduce((s, c) => s + c.d.length, 0);
+  h += `<div class="warnbox" style="background:#EEF5FF;border-color:#BFD6F6;margin-top:10px">File <b>${esc(I.file)}</b>, sheet “${esc(I.sheet)}”, ${I.cols.length} cột khớp: ${I.cols.map(k => esc(L[k])).join(", ")}.<br>
+    <b>${I.add.length}</b> ${nv ? "người" : "món"} mới · <b>${chg.length}</b> ${nv ? "người" : "món"} có thay đổi (${nd} ô) · <b>${I.miss.length}</b> ${nv ? "người có trên web nhưng không có trong file" : "món đang dùng không có trong file"}${I.warn.length ? ` · <b style="color:var(--err)">${I.warn.length} cảnh báo</b>` : ""}</div>
+    <div class="row" style="margin:8px 0;flex-wrap:wrap;gap:14px"><label class="muted"><input type="checkbox" data-impo="skipBlank"${I.skipBlank ? " checked" : ""}> Ô trống trong file thì giữ giá trị cũ</label>
+    ${I.miss.length ? `<label class="muted"><input type="checkbox" data-impo="delMiss"${I.delMiss ? " checked" : ""}> ${nv ? `<b style="color:var(--err)">Xoá ${I.miss.length} người không còn trong file</b> (tài khoản đăng nhập giữ nguyên, xoá ở bảng tài khoản nếu cần)` : `Chọn “Ngưng” cho ${I.miss.length} món không còn trong file`}</label>` : ""}</div>`;
+  const tb = (title, head, rows, open) => rows.length ? `<details${open ? " open" : ""} style="margin-top:8px"><summary><b>${title}</b> (${rows.length})</summary><div class="wrap" style="max-height:340px;margin-top:6px"><table><tr>${head}</tr>${rows.join("")}</table></div></details>` : "";
+  h += tb(nv ? "Người mới" : "Món mới", nv ? `<th class="l">Họ tên</th><th class="l">Email</th><th class="l">BU</th><th class="l">Phòng ban</th><th class="l">Văn phòng làm việc</th>` : `<th>Mã</th><th class="l">Tên món</th><th>ĐVT</th><th>Đơn giá</th><th class="l">NCC</th>`,
+    I.add.map(o => nv ? `<tr><td class="l">${esc(o.ho_ten)}</td><td class="l">${esc(o.email)}</td><td class="l">${esc(o.bu)}</td><td class="l">${esc(o.phong_ban)}</td><td class="l">${esc(o.vp_lam_viec)}</td></tr>` : `<tr><td>${esc(o.code)}</td><td class="l">${esc(o.name)}</td><td>${esc(o.unit)}</td><td class="r">${o.price ? money(+o.price) : ""}</td><td class="l">${esc(o.ncc)}</td></tr>`), true);
+  h += tb("Thay đổi", `<th class="l">${nv ? "Họ tên" : "Món"}</th><th class="l">Cột</th><th class="l">Đang có</th><th class="l">Trong file</th>`,
+    chg.flatMap(c => c.d.map(([k, a, b], j) => `<tr><td class="l">${j ? "" : `<b>${esc(c.name || c.email)}</b><div class="muted">${esc(c.email)}</div>`}</td><td class="l">${esc(L[k])}</td><td class="l" style="color:#8A98AD">${esc(impVal(k, a))}</td><td class="l"><b>${esc(impVal(k, b))}</b></td></tr>`)), true);
+  h += tb(nv ? "Có trên web, không có trong file" : "Đang dùng, không có trong file", nv ? `<th class="l">Họ tên</th><th class="l">Email</th><th class="l">Phòng ban</th>` : `<th>Mã</th><th class="l">Tên món</th><th class="l">NCC</th>`,
+    I.miss.map(p => nv ? `<tr><td class="l">${esc(p.ho_ten)}</td><td class="l">${esc(p.email)}</td><td class="l">${esc(p.phong_ban)}${p.bu ? " - " + esc(p.bu) : ""}</td></tr>` : `<tr><td>${esc(p.code)}</td><td class="l">${esc(p.name)}</td><td class="l">${esc(p.ncc)}</td></tr>`), false);
+  h += tb("Cảnh báo", `<th class="l">Nội dung</th>`, I.warn.map(w => `<tr><td class="l">${esc(w)}</td></tr>`), true);
+  const n = I.add.length + chg.length + (I.delMiss ? I.miss.length : 0);
+  return h + `<div class="row" style="margin-top:12px"><button class="primary" data-act="impGo" data-k="${kind}"${n ? "" : " disabled"}>${n ? `Cập nhật ${n} ${nv ? "người" : "món"}` : "Đã khớp, không có gì để cập nhật"}</button><button class="ghost" data-act="impX">Đóng</button></div></div>`;
+}
+async function impGo() {
+  const I = IMP, nv = I.kind === "nv";
+  const chg = I.chg.map(c => ({ ...c, d: c.d.filter(([, , b]) => !(I.skipBlank && (b === "" || b == null))) })).filter(c => c.d.length);
+  const del = I.delMiss ? I.miss : [];
+  if (!await ask(`Cập nhật ${nv ? "danh sách nhân viên" : "danh mục món"}: thêm ${I.add.length}, sửa ${chg.length}${del.length ? nv ? `, XOÁ ${del.length} người` : `, Ngưng ${del.length} món` : ""}?`)) return;
+  busy = true; render(); say("ok", "Đang cập nhật…");
+  try {
+    if (nv) {
+      for (let i = 0; i < I.add.length; i += 200) { const { error } = await sb.from("employees").insert(I.add.slice(i, i + 200)); if (error) throw error; }
+      for (const c of chg) { const o = {}; c.d.forEach(([k, , b]) => { o[k] = b ?? ""; }); const { error } = await sb.from("employees").update(o).eq("id", c.id); if (error) throw error; }
+      for (let i = 0; i < del.length; i += 100) { const { error } = await sb.from("employees").delete().in("id", del.slice(i, i + 100).map(p => p.id)); if (error) throw error; }
+      await loadStaff();
+    } else {
+      const free = M.items.filter(it => !(it.code || it.name || it.group || it.unit || it.priceRaw !== null || it.ncc));
+      for (const c of chg) for (const [k, , b] of c.d) setEdit(SH.DM, DMC[k] + c.it.r, b === "" ? "" : b, true);
+      I.add.slice(0, free.length).forEach((o, j) => { const r = free[j].r; for (const [k, v] of Object.entries(o)) if (v !== "" && v != null) setEdit(SH.DM, DMC[k] + r, v, true); if (!o.status) setEdit(SH.DM, "H" + r, "Đang dùng", true); });
+      for (const it of del) setEdit(SH.DM, "H" + it.r, "Ngưng", true);
+      rebuild(); busy = false; await save();
+    }
+    const msg = `Đã cập nhật từ ${I.file}: thêm ${I.add.length}, sửa ${chg.length}${del.length ? nv ? `, xoá ${del.length}` : `, ngưng ${del.length}` : ""}.`;
+    IMP = null; say("ok", msg + (nv && I.add.length ? " Người mới chưa có tài khoản: bấm “Tạo tài khoản cho cả danh sách nhân viên” bên dưới." : ""));
+  } catch (e) { say("err", "Chưa cập nhật xong: " + ((e && e.message) || e) + ". Chọn lại file để đối soát phần còn lại."); IMP = null; }
+  finally { busy = false; render(); }
+}
 // ---- Báo cáo VPP: quản lý xem người dưới quyền (theo Email Line Manager), HR xem cả công ty ----
 async function loadRep() {
   if (!REP.yr) REP.yr = (M && M.yr) || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0);
@@ -767,6 +912,28 @@ function xSection(s, ro) {
 }
 const xTag = st => `<span class="tag ${st === "Đã đặt" ? "t-ok" : st === "Không đặt được" ? "t-no" : "t-w"}">${esc(st || "Chờ HR xử lý")}</span>`;
 
+// ---- Đầu phiếu: số liệu nhanh của phiếu + 1 hàng thông báo của HR (Cài đặt B29, trống thì ẩn) ----
+function vDash(s, cur, who, om) {
+  const q = M.Q[s], amt = mo => M.items.reduce((t, it) => t + (q[it.i * 12 + mo - 1] > 0 ? q[it.i * 12 + mo - 1] * it.price : 0), 0);
+  const mm = Array.from({ length: 12 }, (_, i) => amt(i + 1)), past = mm.slice(0, M.open - 1), done = past.filter(v => v > 0);
+  const prev = M.open > 1 ? mm[M.open - 2] : null, yr = mm.reduce((a, b) => a + b, 0), avg = done.length ? done.reduce((a, b) => a + b, 0) / done.length : 0;
+  const nItem = M.items.filter(it => q[it.i * 12 + M.open - 1] > 0).length;
+  let top = null; for (const it of M.items) { const v = M.items.length && it.price ? [...Array(12).keys()].reduce((t, i) => t + (q[it.i * 12 + i] > 0 ? q[it.i * 12 + i] * it.price : 0), 0) : 0; if (v > 0 && (!top || v > top.v)) top = { it, v }; }
+  const diff = (a, b) => b > 0 ? Math.round((a - b) / b * 100) : null, dv = diff(cur, avg);
+  const kpi = (k, v, sub) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  return `<div class="dash">
+    ${kpi(`Tạm tính ${kyText(M.open)}`, money(cur) + "đ", `${nItem} món${om ? ` · ${who} người đã đặt` : ""}`)}
+    ${kpi("Tháng trước", prev == null ? "–" : money(prev) + "đ", prev == null ? "Chưa có tháng trước trong năm" : prev > 0 && cur > 0 ? `Tháng này ${cur >= prev ? "tăng" : "giảm"} <b class="${cur >= prev ? "up" : "dn"}">${Math.abs(diff(cur, prev))}%</b>` : kyText(M.open - 1))}
+    ${kpi(`Bình quân / tháng ${M.yr}`, avg ? money(avg) + "đ" : "–", avg && dv != null && cur > 0 ? `Tháng này ${dv >= 0 ? "cao hơn" : "thấp hơn"} <b class="${dv >= 0 ? "up" : "dn"}">${Math.abs(dv)}%</b>` : `${done.length} tháng đã đặt`)}
+    ${kpi(`Cả năm ${M.yr}`, money(yr) + "đ", top ? `Nhiều nhất: ${esc(top.it.name)}` : "Chưa có số đặt")}
+  </div><div class="card" style="padding:10px 14px;margin-bottom:10px"><div class="row"><b style="font-size:13px">Chi phí từng tháng ${M.yr}</b><span class="muted" style="font-size:12px">theo đơn giá hiện tại ở Danh mục</span></div>
+  <div class="mstrip">${mm.map((v, i) => `<div class="${i + 1 === M.open ? "cur" : ""}" title="${kyText(i + 1)}: ${money(v)}đ">T${i + 1}<b>${v ? (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(".", ",") + "tr" : Math.round(v / 1e3) + "k") : "–"}</b></div>`).join("")}</div></div>`;
+}
+function vNotice() {
+  const t = T(V(SH.CD, "B29"));
+  if (UI.hr) return `<div class="notice"><span class="ic" aria-hidden="true">📢</span>${inp(SH.CD, "B29", "text", { ph: "Thông báo cho mọi phiếu (HR gõ ở đây; để trống thì mọi người không thấy hàng này)", w: "100%" })}</div>`;
+  return t ? `<div class="notice" role="status"><span class="ic" aria-hidden="true">📢</span><span>${esc(t)}</span></div>` : "";
+}
 function vOrder() {
   const d = M.depts.find(x => x.name && x.name === UI.dept), ok = d && hasSheet(d.name), s = ok ? d.name : "";
   const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
@@ -775,7 +942,7 @@ function vOrder() {
   const ro = (M.locked || (om && !!sub)) && !UI.hr;          // hết hạn, hoặc phiếu đã nộp: chỉ xem
   let sum = 0, noPrice = 0; for (const it of M.items) { const n = M.Q[s][it.i * 12 + M.open - 1]; if (n > 0) { sum += n * it.price; if (!it.price) noPrice++; } }
   const who = om ? new Set(ORD.filter(o => o.qty > 0).map(o => o.email)).size : 0;
-  let h = `<div class="card"><div class="row ohead">${pick}<span class="tag ${st.cls}">${st.st}${st.n + st.x > 0 ? `: ${st.n} món${st.x ? ` + ${st.x} ngoài danh mục` : ""}` : ""}</span>${om ? sub ? `<span class="tag t-ok">✔ Đã nộp</span>` : `<span class="tag t-w">Chưa nộp</span>` : ""}<div class="grow"></div>
+  let h = vDash(s, sum, who, om) + vNotice() + `<div class="card"><div class="row ohead">${pick}<span class="tag ${st.cls}">${st.st}${st.n + st.x > 0 ? `: ${st.n} món${st.x ? ` + ${st.x} ngoài danh mục` : ""}` : ""}</span>${om ? sub ? `<span class="tag t-ok">✔ Đã nộp</span>` : `<span class="tag t-w">Chưa nộp</span>` : ""}<div class="grow"></div>
       ${ro || st.n + st.x > 0 || (om && !boss) ? "" : st.none ? `<button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}<button class="ghost" data-act="dlDept" title="File tải về đã khoá, để xem, in, gửi duyệt">⬇ Tải phiếu (Excel)</button></div>
     <div class="row oinf"><span>Đặt cho <b style="color:#B45309">${kyText(M.open)}</b></span><span>Hạn <b>${esc(M.deadline)}</b></span><span>Giao tới <b>nơi làm việc của từng người</b></span>
       <span>Tạm tính <b>${money(sum)}đ</b>${noPrice ? ` <span class="muted">(${noPrice} món chưa có giá)</span>` : ""}</span>
@@ -955,7 +1122,7 @@ function vCat() {
   const codes = {}, names = {}; M.items.forEach(it => { if (it.code) codes[it.code] = (codes[it.code] || 0) + 1; if (it.name) names[it.name] = (names[it.name] || 0) + 1; });
   const q = fold(UI.catQ.trim());
   const n = M.items.filter(it => it.code).length, noPrice = M.items.filter(it => it.code && !it.price).length, xl = M.items.filter(it => /XEM LẠI/i.test(it.note)).length, xn = M.items.filter(it => /XÁC NHẬN NCC/i.test(it.note)).length;
-  let h = `<div class="card"><div class="row"><h2 style="margin:0">Danh mục món</h2><div class="grow"></div>
+  let h = vImp("dm") + `<div class="card"><div class="row"><h2 style="margin:0">Danh mục món</h2><div class="grow"></div>
     <input type="text" class="t" style="width:280px" data-ui="catQ" data-key="ui-catQ" placeholder="Tìm tên / mã / NCC / ghi chú…" value="${esc(UI.catQ)}">
     <button class="primary" data-act="catAdd" ${last >= N_ITEM - 1 ? "disabled" : ""}>+ Thêm món</button></div>
     <p class="sub" style="margin:6px 0 0">Thêm món mới ở cuối bảng. Không xoá dòng – món không dùng nữa chọn “Ngưng”. Giá là giá ĐÃ GỒM VAT. ${n} món · ${noPrice} món chưa có giá · ${xl} giá cần xem lại · ${xn} món cần xác nhận NCC.</p></div>
@@ -1518,7 +1685,7 @@ function vAcc() {
   if (accList.err) return `<div class="card"><h2>Thiết đặt tài khoản</h2><div class="warnbox">${esc(accList.err)}</div></div>`;
   const depts = M.depts.filter(d => d.name).map(d => d.name), none = depts.filter(d => !accList.some(m => m.dept === d));
   const dOpt = v => `<option value="">– Phòng –</option>${depts.map(d => `<option${d === v ? " selected" : ""}>${esc(d)}</option>`).join("")}${v && !depts.includes(v) ? `<option selected>${esc(v)}</option>` : ""}`;
-  let h = vReq() + `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
+  let h = vReq() + vImp("nv") + `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
   <div class="row"><input id="acEm" class="t" type="email" aria-label="Email" placeholder="email@vietmap.vn" style="width:240px">
   <input id="acName" class="t" aria-label="Họ tên" placeholder="Họ tên" style="width:180px">
   <select id="acRole" class="t" aria-label="Quyền"><option value="dept">Đại diện phòng</option><option value="nv">Nhân viên (chỉ xem của mình)</option><option value="hr">HR (toàn quyền)</option></select>
@@ -1625,6 +1792,8 @@ const view = $("view");
 view.addEventListener("change", e => {
   const el = e.target;
   if (el.id === "impFile") { const f = el.files[0]; el.value = ""; if (f) importExcel(f); return; }
+  if (el.dataset.imp) { const f = el.files[0], k = el.dataset.imp; el.value = ""; if (!f || !UI.hr) return; say("ok", "Đang đọc và đối soát…"); (k === "nv" ? impNv(f) : impDm(f)).then(() => say("", ""), e => { IMP = null; say("err", "Không đọc được file: " + ((e && e.message) || e)); }).then(render); return; }
+  if (el.dataset.impo) { if (IMP) IMP[el.dataset.impo] = el.checked; render(); return; }
   if (el.dataset.s) return commitInput(el);
   if (el.dataset.o || el.dataset.oe) return ordInput(el);
   if (el.dataset.acc) return accEdit(el);
@@ -1671,6 +1840,8 @@ view.addEventListener("click", async e => {
   else if (a === "accReload") { accList = null; render(); }
   else if (a === "goTool" && b.dataset.t[0] === "/") location.href = "cong-cu.html?t=" + b.dataset.t.slice(1);
   else if (a === "goTool") { UI.tab = b.dataset.t; render(); window.scrollTo(0, 0); if (UI.tab === "rep") loadRep().then(render); }
+  else if (a === "impGo") { if (IMP && UI.hr) impGo(); }
+  else if (a === "impX") { IMP = null; render(); }
   else if (a === "goHome2") { UI.tab = "home"; render(); window.scrollTo(0, 0); }
   else if (a === "repMo") { REP.mo = +b.dataset.m; render(); }
   else if (a === "accReset") accReset(b.dataset.e);

@@ -178,7 +178,7 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.0</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.0.1</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
   <span class="pend hide" id="pend"></span>
@@ -1604,8 +1604,8 @@ async function afterLogin(session) {
   const email = String(session.user.email || "").toLowerCase();
   const { data, error } = await sb.from("members").select("email,role,dept,full_name").eq("email", email).maybeSingle();
   if (error || !data) { await sb.auth.signOut(); me = null; book = null; say("err", error ? authMsg(error) : "Email này chưa được HR cấp quyền."); render(); return; }
-  // mặc định ai cũng vào giao diện người dùng; tài khoản HR bấm biểu tượng người → “Chuyển sang giao diện admin” (nhớ trong phiên của tab)
-  me = Object.assign({}, data, { role0: data.role }); UI.hr = data.role === "hr" && sessionStorage.getItem("vt_admin") === "1";
+  // HR vào thẳng giao diện admin; bấm biểu tượng người → “Về giao diện người dùng” để xem như nhân viên (nhớ trong phiên của tab)
+  me = Object.assign({}, data, { role0: data.role }); UI.hr = data.role === "hr" && sessionStorage.getItem("vt_admin") !== "0";
   if (data.role === "hr" && !UI.hr) me.role = "nv";
   if (!UI.hr) UI.dept = data.dept || "";
   if (me.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); }

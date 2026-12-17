@@ -11044,7 +11044,7 @@ preloadBrandImages = (o => async function () {
   const email = s.session.user.email.toLowerCase(), { data: m, error } = await WB.sb.from("members").select("email,role,dept,full_name").eq("email", email).maybeSingle();
   if (error) { wbNote("Không tải được dữ liệu. " + wbErr(error)); return wbStop(); }
   if (!m) { location.replace("./"); return wbStop(); }
-  WB.me = m; WB.hr = m.role === "hr" && sessionStorage.getItem("vt_admin") === "1";   // HR phải bật “giao diện admin” ở trang chính WB.sb.auth.onAuthStateChange(e => { if (e === "SIGNED_OUT") location.replace("./"); });
+  WB.me = m; WB.hr = m.role === "hr" && sessionStorage.getItem("vt_admin") !== "0";   // HR mặc định là admin, trừ khi đã chọn “Về giao diện người dùng” WB.sb.auth.onAuthStateChange(e => { if (e === "SIGNED_OUT") location.replace("./"); });
   wbHeader();
   const { data: as, error: e2 } = await WB.sb.from("tool_assets").select("name,v");
   if (e2 || !as.length) { wbNote("Không tải được mẫu chữ ký và thẻ. " + (e2 ? wbErr(e2) : "")); return wbStop(); }

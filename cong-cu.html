@@ -834,6 +834,24 @@ body:not(.hr) .wb-hr { display:none; }
 @media (max-width:700px) { .vm-src { flex-wrap:wrap; } .vm-src-main { flex:1 1 220px !important; } .vm-src-actions { flex-wrap:wrap; width:100%; } }
 .wb-card-cv { display:block; width:280px; max-width:100%; height:auto; border:1px solid #CBD5E1; border-radius:8px; }
 .wb-note { display:block; margin-top:12px; font-size:12px; color:#475569; font-weight:600; } .wb-note textarea { display:block; width:100%; margin-top:3px; padding:7px 9px; font:inherit; font-size:13.5px; font-weight:400; border:1px solid #CBD5E1; border-radius:7px; }
+
+/* trang của tôi: từng mục bấm mở / đóng */
+#wbMe { max-width:880px; }
+.wb-me-head { display:flex; gap:14px; align-items:center; } .wb-me-head h2 { margin:0; font-size:20px; } .wb-me-head p { margin:3px 0 0; color:#475569; font-size:13.5px; }
+.wb-ava { flex:none; width:52px; height:52px; border-radius:50%; background:linear-gradient(135deg,#0550A9,#2F7DE1); color:#fff; display:grid; place-items:center; font-weight:800; font-size:18px; letter-spacing:.5px; }
+.wb-hint { margin:12px 0 14px; font-size:13px; color:#64748B; }
+.wb-acc { border:1px solid #DCE3EE; border-radius:12px; background:#fff; margin-top:10px; overflow:hidden; }
+.wb-acc > summary { list-style:none; cursor:pointer; display:flex; align-items:baseline; gap:10px; padding:14px 44px 14px 16px; position:relative; }
+.wb-acc > summary::-webkit-details-marker { display:none; }
+.wb-acc > summary::after { content:""; position:absolute; right:18px; top:50%; width:8px; height:8px; border-right:2px solid #64748B; border-bottom:2px solid #64748B; transform:translateY(-70%) rotate(45deg); transition:transform .15s; }
+.wb-acc[open] > summary::after { transform:translateY(-30%) rotate(-135deg); }
+.wb-acc > summary:hover { background:#F7F9FC; } .wb-acc > summary:focus-visible { outline:2px solid #0550A9; outline-offset:-2px; }
+.wb-acc-t { font-weight:700; font-size:15px; color:#0F172A; } .wb-acc-s { font-size:12.5px; color:#64748B; }
+.wb-acc-b { padding:4px 16px 16px; border-top:1px solid #EEF2F7; } .wb-acc-b > canvas { margin-top:12px; }
+.wb-info { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px 18px; margin:12px 0 0; }
+.wb-info dt { font-size:11.5px; text-transform:uppercase; letter-spacing:.3px; color:#64748B; font-weight:650; } .wb-info dd { margin:2px 0 0; font-size:14px; color:#0F172A; overflow-wrap:anywhere; }
+.wb-mu { color:#94A3B8; font-size:12.5px; }
+@media (prefers-reduced-motion: reduce) { .wb-acc > summary::after { transition:none; } }
 </style>
 <script src="config.js"></script>
 <script src="supabase.js"></script>
@@ -11026,7 +11044,7 @@ preloadBrandImages = (o => async function () {
   const email = s.session.user.email.toLowerCase(), { data: m, error } = await WB.sb.from("members").select("email,role,dept,full_name").eq("email", email).maybeSingle();
   if (error) { wbNote("Không tải được dữ liệu. " + wbErr(error)); return wbStop(); }
   if (!m) { location.replace("./"); return wbStop(); }
-  WB.me = m; WB.hr = m.role === "hr"; WB.sb.auth.onAuthStateChange(e => { if (e === "SIGNED_OUT") location.replace("./"); });
+  WB.me = m; WB.hr = m.role === "hr" && sessionStorage.getItem("vt_admin") === "1";   // HR phải bật “giao diện admin” ở trang chính WB.sb.auth.onAuthStateChange(e => { if (e === "SIGNED_OUT") location.replace("./"); });
   wbHeader();
   const { data: as, error: e2 } = await WB.sb.from("tool_assets").select("name,v");
   if (e2 || !as.length) { wbNote("Không tải được mẫu chữ ký và thẻ. " + (e2 ? wbErr(e2) : "")); return wbStop(); }
@@ -11150,11 +11168,33 @@ async function wbCuaToi() {
   if (error || !data) { box.innerHTML = `<h2>Chưa có thông tin của bạn</h2><p>${error ? vmEsc(wbErr(error)) : `Email ${vmEsc(WB.me.email)} chưa có trong danh sách nhân viên. Nhờ HR thêm giúp.`}</p>`; return; }
   IS_SILENT_SYNC = true; try { applyRealtimeRows([WB.COT.map(c => c[1]), WB.COT.map(c => data[c[0]])], "SQL"); } finally { IS_SILENT_SYNC = false; }   // cùng cách xử lý như bên HR để chữ ký, QR, thẻ giống hệt
   const emp = EMPLOYEES[0]; if (WB.rieng[emp.email]) emp.cardSubTitle = WB.rieng[emp.email];
-  box.innerHTML = `<h2>${vmEsc(data.ho_ten)}</h2><p>${vmEsc(emp.title)} · ${vmEsc(data.email)} · ${vmEsc(emp.phoneFormatted)}. Bạn chỉ xem được. Thông tin sai thì bấm <b>Yêu cầu đổi thông tin</b> bên dưới.${WB.t === "card" ? " Ảnh thẻ do HR giữ nên chưa hiện ở đây." : ""}</p>`; wbXem(emp, box);
+  const tai = (u8, type, ten) => { const u = URL.createObjectURL(new Blob([u8], { type })); triggerFileDownload(u, ten); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+  const nut = (noi, ds) => { const a = document.createElement("div"); a.className = "wb-act"; ds.forEach(([x, fn]) => { const b = document.createElement("button"); b.type = "button"; b.className = "vm-btn vm-btn-primary"; b.textContent = x; b.onclick = fn; a.appendChild(b); }); noi.appendChild(a); };
+  const ten = String(data.ho_ten || "").trim().split(/\s+/), chu = ((ten.length > 1 ? ten[ten.length - 2][0] : "") + (ten[ten.length - 1] || "?")[0]).toUpperCase();
+  box.innerHTML = `<div class="wb-me-head"><div class="wb-ava" aria-hidden="true">${vmEsc(chu)}</div><div><h2>${vmEsc(data.ho_ten)}</h2><p>${vmEsc(emp.title || data.chuc_danh || "")}${data.phong_ban ? " · " + vmEsc(data.phong_ban) + (data.bu ? " – " + vmEsc(data.bu) : "") : ""}</p></div></div>
+    <p class="wb-hint">Bạn chỉ xem được. Bấm vào từng mục để mở. Thông tin sai thì mở mục <b>Đổi thông tin</b>.</p>`;
+  const muc = (t, sub, mo) => { const d = document.createElement("details"); d.className = "wb-acc"; d.open = !!mo; d.innerHTML = `<summary><span class="wb-acc-t">${t}</span><span class="wb-acc-s">${sub}</span></summary><div class="wb-acc-b"></div>`; box.appendChild(d); return d.querySelector(".wb-acc-b"); };
+  // 1. thông tin
+  const TT = [["msnv", "MSNV"], ["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title"], ["phong_ban", "Phòng ban"], ["bu", "BU"], ["teams", "Teams"], ["email", "Email công ty"], ["dien_thoai", "Điện thoại"], ["quan_ly", "Quản lý trực tiếp"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "Nơi làm việc (giao VPP)"], ["phieu_vpp", "Phiếu VPP"], ["ngay_nhan_viec", "Ngày nhận việc"]];
+  muc("Thông tin của tôi", "Họ tên, phòng ban, nơi làm việc…", true).innerHTML = `<dl class="wb-info">${TT.map(([k, t]) => `<div><dt>${t}</dt><dd>${vmEsc(k === "dien_thoai" ? emp.phoneFormatted || data[k] || "" : data[k] || "") || '<span class="wb-mu">–</span>'}</dd></div>`).join("")}</dl>`;
+  // 2. chữ ký
+  const sig = renderSignatureCanvas(emp); sig.className = "wb-sig"; const b1 = muc("Chữ ký Outlook", "Xem và tải ảnh PNG, PDF"); b1.appendChild(sig);
+  nut(b1, [["Tải ảnh PNG", () => tai(dataUrlToUint8Array(sig.toDataURL("image/png")), "image/png", formatSigFilename(emp) + ".png")], ["Tải PDF", () => tai(canvasToPdfUint8Array(sig), "application/pdf", formatSigFilename(emp) + ".pdf")]]);
+  // 3. QR
+  const qr = renderQr935Canvas(emp); qr.className = "wb-qr"; const b2 = muc("Mã QR danh bạ", "Quét để lưu số của bạn vào danh bạ"); b2.appendChild(qr);
+  nut(b2, [["Tải mã QR", () => tai(dataUrlToUint8Array(qr.toDataURL("image/png")), "image/png", formatQrFilename(emp) + ".png")]]);
+  // 4. thẻ nhân viên
+  const b3 = muc("Thẻ nhân viên", "Xem mẫu thẻ của bạn");
+  try { const c = renderIdCardCanvas(emp, false); c.className = "wb-card-cv"; b3.appendChild(c); const g = document.createElement("p"); g.className = "wb-mu"; g.textContent = "Ảnh chân dung do HR giữ nên chỉ hiện trên thẻ in chính thức."; b3.appendChild(g);
+    nut(b3, [["Tải ảnh thẻ", () => tai(dataUrlToUint8Array(c.toDataURL("image/png")), "image/png", "The_nhan_vien_" + (data.msnv || data.email.split("@")[0]) + ".png")]]); }
+  catch (e) { b3.innerHTML = `<p class="wb-mu">Chưa xem được thẻ trên máy này. Thẻ do HR in và phát.</p>`; }
+  // 5. đổi thông tin
   const { data: rq } = await WB.sb.from("requests").select("data,note,status,created_at").eq("email", WB.me.email).eq("kind", "info").order("created_at", { ascending: false }).limit(1);
-  const s = document.createElement("section"), cuoi = rq && rq[0], gio = t => new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
-  s.innerHTML = `<h3>Đổi thông tin</h3><p>${!cuoi ? "Họ tên, chức danh, số điện thoại… sai thì gửi yêu cầu, HR duyệt xong chữ ký, QR và thẻ sẽ đổi theo." : cuoi.status === "cho" ? `Bạn đã gửi yêu cầu lúc ${gio(cuoi.created_at)}, đang chờ HR duyệt.` : cuoi.status === "xong" ? `Yêu cầu gửi lúc ${gio(cuoi.created_at)} đã được HR cập nhật.` : `Yêu cầu gửi lúc ${gio(cuoi.created_at)} HR chưa duyệt. Hỏi HR nếu cần.`}</p>`;
-  const b = document.createElement("button"); b.type = "button"; b.className = "vm-btn vm-btn-primary"; b.textContent = "Yêu cầu đổi thông tin"; b.onclick = () => wbYeuCau(data); s.appendChild(b); box.appendChild(s);
+  const cuoi = rq && rq[0], gio = t => new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+  const tt = !cuoi ? "" : cuoi.status === "cho" ? "Đang chờ HR duyệt" : cuoi.status === "xong" ? "HR đã cập nhật" : "HR chưa duyệt";
+  const b4 = muc("Đổi thông tin", tt || "Gửi HR khi thông tin bị sai", cuoi && cuoi.status === "cho");
+  b4.innerHTML = `<p>${!cuoi ? "Họ tên, chức danh, số điện thoại… sai thì gửi yêu cầu, HR duyệt xong chữ ký, QR và thẻ sẽ đổi theo." : cuoi.status === "cho" ? `Bạn đã gửi yêu cầu lúc ${gio(cuoi.created_at)}, đang chờ HR duyệt.` : cuoi.status === "xong" ? `Yêu cầu gửi lúc ${gio(cuoi.created_at)} đã được HR cập nhật.` : `Yêu cầu gửi lúc ${gio(cuoi.created_at)} chưa được duyệt${cuoi.note ? ": " + vmEsc(cuoi.note) : ""}.`}</p>`;
+  nut(b4, [["Yêu cầu đổi thông tin", () => wbYeuCau(data)]]);
 }
 WB.RQF = [["ho_ten", "Họ và tên"], ["chuc_danh", "Chức danh"], ["title", "Title (tiếng Anh)"], ["dien_thoai", "Điện thoại"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "VP làm việc"], ["phieu_vpp", "Phiếu VPP"], ["phong_ban", "Phòng ban"], ["teams", "Teams"], ["gioi_tinh", "Giới tính"]];
 function wbYeuCau(r) {

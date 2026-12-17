@@ -9,6 +9,16 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; font-size:13.5px; color:#1C2A3F; background:var(--bg); }
   .top { position:sticky; top:0; z-index:20; }
+  .acct { position:relative; } .acct.hide { display:none; }
+  .ava { width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:#EEF3FB; color:#1E4E8C; display:grid; place-items:center; cursor:pointer; position:relative; padding:0; }
+  .ava:hover { background:#E1EBF8; } .ava:focus-visible { outline:2px solid #1E6FD9; outline-offset:2px; } .ava svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+  .ava .bdg { position:absolute; right:-6px; bottom:-5px; font-size:9.5px; font-weight:700; background:#B45309; color:#fff; border-radius:8px; padding:1px 5px; border:2px solid #fff; }
+  .acct-menu { position:absolute; right:0; top:44px; width:280px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(20,40,80,.16); padding:8px; z-index:40; }
+  .acct-h { padding:10px 10px 12px; border-bottom:1px solid var(--line); margin-bottom:6px; display:grid; gap:2px; } .acct-h b { font-size:15px; color:#1C2A3F; } .acct-h span { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+  .acct-role { justify-self:start; margin-top:6px; font-size:11.5px !important; font-weight:650; padding:2px 8px; border-radius:10px; background:#EEF3FB; color:#1E4E8C !important; } .acct-role.adm { background:#FFF1DB; color:#8A4600 !important; }
+  .acct-menu button { display:block; width:100%; text-align:left; background:none; border:0; padding:9px 10px; border-radius:8px; font:inherit; font-size:14px; color:#1C2A3F; cursor:pointer; }
+  .acct-menu button:hover, .acct-menu button:focus-visible { background:#F1F5FB; outline:none; } .acct-menu button.hide { display:none; }
+  .acct-menu #modeBtn { color:#8A4600; font-weight:650; } .acct-menu #login { color:var(--err); }
   header { background:#fff; border-bottom:1px solid var(--line); padding:10px 20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .brand { font-weight:700; font-size:17px; color:var(--blue); }
   .brand .tool { font-size:13.5px; font-weight:600; color:#1C2A3F; margin-left:10px; padding-left:10px; border-left:1px solid var(--line); }
@@ -168,12 +178,13 @@
 </head>
 <body>
 <div class="top"><header>
-  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v2.9</span></div>
+  <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.0</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
-  <button class="ghost hide" id="pw">Đổi mật khẩu</button>
-  <button class="ghost hide" id="login">Đăng xuất</button>
   <span class="pend hide" id="pend"></span>
+  <div class="acct hide" id="acct"><button class="ava" id="avaBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" title="Tài khoản"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.900-5.800 7.500-5.800s6.500 2 7.500 5.800"/></svg><span class="bdg hide" id="avaBdg">Admin</span></button>
+    <div class="acct-menu" id="acctMenu" role="menu" hidden><div class="acct-h"><b id="amName"></b><span id="amMail"></span><span class="acct-role" id="amRole"></span></div>
+      <button id="modeBtn" role="menuitem" class="hide"></button><button id="pw" role="menuitem">Đổi mật khẩu</button><button id="login" role="menuitem">Đăng xuất</button></div></div>
 </header>
 <nav id="tabs"></nav><nav id="tabs2" class="sub2 hide"></nav></div>
 <div class="msg" id="msg" role="status" aria-live="polite" title="Bấm để ẩn"></div>
@@ -641,8 +652,13 @@ function render() {
   renderWait = false;
   if (UI.tab !== "rep" && !TABS.some(t => t[0] === UI.tab && (!t[2] || UI.hr))) UI.tab = "home";
   renderTabs();
-  $("login").textContent = me ? `${me.email}${UI.hr ? " (HR)" : ""} · Đăng xuất` : "Đăng xuất";
-  $("login").classList.toggle("hide", !me); $("pw").classList.toggle("hide", !me);
+  $("acct").classList.toggle("hide", !me);
+  if (me) {
+    $("amName").textContent = me.full_name || me.email.split("@")[0]; $("amMail").textContent = me.email;
+    $("amRole").textContent = UI.hr ? "Giao diện admin (HR)" : "Người dùng"; $("amRole").classList.toggle("adm", UI.hr);
+    $("modeBtn").classList.toggle("hide", me.role0 !== "hr"); $("modeBtn").textContent = UI.hr ? "↩ Về giao diện người dùng" : "⚙ Chuyển sang giao diện admin";
+    $("avaBdg").classList.toggle("hide", !UI.hr);
+  }
   const pc = [...edits.values()].filter(e => !e.auto).length + structOps.length;
   const pe = $("pend");
   if (busy) { pe.textContent = "Đang lưu…"; pe.className = "pend"; }
@@ -1588,9 +1604,11 @@ async function afterLogin(session) {
   const email = String(session.user.email || "").toLowerCase();
   const { data, error } = await sb.from("members").select("email,role,dept,full_name").eq("email", email).maybeSingle();
   if (error || !data) { await sb.auth.signOut(); me = null; book = null; say("err", error ? authMsg(error) : "Email này chưa được HR cấp quyền."); render(); return; }
-  me = data; UI.hr = data.role === "hr";
+  // mặc định ai cũng vào giao diện người dùng; tài khoản HR bấm biểu tượng người → “Chuyển sang giao diện admin” (nhớ trong phiên của tab)
+  me = Object.assign({}, data, { role0: data.role }); UI.hr = data.role === "hr" && sessionStorage.getItem("vt_admin") === "1";
+  if (data.role === "hr" && !UI.hr) me.role = "nv";
   if (!UI.hr) UI.dept = data.dept || "";
-  if (data.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); }
+  if (me.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); }
   UI.tab = "home"; badVals.clear(); STAFF = null; ALL = []; ORD = []; SUB = {}; LEAD = "";
   say("", ""); render();
   try { const c = await sb.rpc("so_cap_duoi"); MGR = c.error ? 0 : +c.data || 0; } catch (e) { MGR = 0; }
@@ -1623,10 +1641,21 @@ $("pwForm").onsubmit = async e => {
 };
 $("login").onclick = async () => {
   if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn đăng xuất?")) return;
+  acctMenu(false); sessionStorage.removeItem("vt_admin");
   await sb.auth.signOut(); me = null; book = null; UI.hr = false; edits.clear(); accList = null; reqs = []; STAFF = null; ALL = []; ORD = []; ORDY = []; MGR = 0; REP = { yr: 0, mo: 0, data: null, err: "" }; SUB = {}; LEAD = ""; badVals.clear(); say("", ""); render();
 };
 $("goHome").onclick = () => { if (me) { UI.tab = "home"; render(); window.scrollTo(0, 0); } };
-$("pw").onclick = () => newPassword("Đổi mật khẩu");
+$("pw").onclick = () => { acctMenu(false); newPassword("Đổi mật khẩu"); };
+function acctMenu(open) { const m = $("acctMenu"); m.hidden = !open; $("avaBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open) $("modeBtn").classList.contains("hide") ? $("pw").focus() : $("modeBtn").focus(); }
+$("avaBtn").onclick = e => { e.stopPropagation(); acctMenu($("acctMenu").hidden); };
+document.addEventListener("click", e => { if (!$("acctMenu").hidden && !$("acct").contains(e.target)) acctMenu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("acctMenu").hidden) { acctMenu(false); $("avaBtn").focus(); } });
+$("modeBtn").onclick = async () => {
+  if (!me || me.role0 !== "hr") return;
+  if ([...edits.values()].some(e => !e.auto) && !await ask("Còn thay đổi chưa lưu. Vẫn chuyển giao diện?")) return;
+  acctMenu(false); sessionStorage.setItem("vt_admin", UI.hr ? "0" : "1"); edits.clear(); accList = null; reqs = [];
+  const { data } = await sb.auth.getSession(); await afterLogin(data.session); window.scrollTo(0, 0);
+};
 
 // ======================= TÀI KHOẢN (HR) =======================
 let accList = null, reqs = [];
@@ -1701,7 +1730,7 @@ function vAcc() {
   for (const m of accList) {
     const self = m.email === me.email, at = (f, l) => ` data-acc="${esc(m.email)}" data-f="${f}" data-key="acc-${f}-${esc(m.email)}" aria-label="${l} của ${esc(m.email)}"`;
     h += `<tr><td class="l">${esc(m.email)}${self ? " (bạn)" : ""}</td><td><input type="text" class="t"${at("full_name", "Họ tên")} value="${esc(m.full_name || "")}"></td>
-      <td><select class="t"${at("role", "Quyền")}${self ? " disabled" : ""}><option value="dept"${m.role === "dept" ? " selected" : ""}>Đại diện phòng</option><option value="nv"${m.role === "nv" ? " selected" : ""}>Nhân viên</option><option value="hr"${m.role === "hr" ? " selected" : ""}>HR</option></select></td>
+      <td><select class="t"${at("role", "Quyền")}${self ? " disabled" : ""}><option value="dept"${m.role === "dept" ? " selected" : ""}>Đại diện phòng</option><option value="nv"${m.role === "nv" ? " selected" : ""}>Nhân viên</option><option value="hr"${m.role === "hr" ? " selected" : ""}>HR / Admin</option></select></td>
       <td>${m.role === "hr" ? "<span class='muted'>Tất cả</span>" : m.role === "nv" ? `<span class='muted'>${esc(empVp(m.email) ? "Phiếu: " + empVp(m.email) : "Chưa gắn phiếu VPP")}</span>` : `<select class="t"${at("dept", "Phòng")}>${dOpt(m.dept)}</select>`}</td>
       <td class="l">${m.st ? ago(m.st.last_sign_in_at) : "–"}</td><td class="l">${!m.st ? "–" : m.st.default_pw ? "<span class='tag t-w'>Mặc định</span>" : "<span class='tag t-ok'>Đã đổi</span>"}</td>
       <td class="acb">${self ? "" : `<button class="ghost" data-act="accReset" data-e="${esc(m.email)}"${m.st && m.st.default_pw ? " disabled" : ""}>Đặt lại mật khẩu</button> <button class="ghost" data-act="accDel" data-e="${esc(m.email)}">Xoá</button>`}</td></tr>`;
@@ -1719,7 +1748,7 @@ async function accEdit(el) {
   r[f] = el.value.trim() || null;
   if (f === "dept" && !r.dept) { say("err", "Phải chọn phòng cho tài khoản này."); render(); return; }
   if (f === "role") {
-    if (r.role === "hr") { if (!await ask(`Cho ${m.email} quyền HR? Người này sẽ xem và sửa được mọi phòng, danh mục và tài khoản.`)) { render(); return; } r.dept = null; }
+    if (r.role === "hr") { if (!await ask(`Cho ${m.email} quyền HR? Người này có thêm nút “Chuyển sang giao diện admin” (bấm biểu tượng người ở góc trên) để xem và sửa mọi phòng, danh mục và tài khoản.`)) { render(); return; } r.dept = null; }
     else if (r.role === "nv") r.dept = null;
     else { const d = M.depts.find(x => x.name); r.dept = m.dept || (d ? d.name : null); }
   }

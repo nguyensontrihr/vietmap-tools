@@ -185,6 +185,22 @@
     body { background:#fff; } main { padding:0; } .card { border:0; padding:0; }
     .wrap { max-height:none; overflow:visible; border:0; } th { position:static; color:#000; background:#DDE7F5 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
+  /* in tất cả phiếu giao */
+  @media screen { #printAll { display:none; } }
+  @media print {
+    body.pa > *:not(#printAll) { display:none !important; }
+    #printAll .pslip { page-break-after:always; break-after:page; font-size:12px; }
+    #printAll .pslip:last-child { page-break-after:auto; break-after:auto; }
+    #printAll h2 { color:#0A4AB8; margin:0 0 8px; font-size:18px; }
+    #printAll table { width:100%; border-collapse:collapse; }
+    #printAll .pinf td { padding:3px 4px; border:0; text-align:left; }
+    #printAll .pt { margin-top:10px; }
+    #printAll .pt th, #printAll .pt td { border:1px solid #999; padding:4px 6px; text-align:center; }
+    #printAll .pt .l { text-align:left; }
+    #printAll .pt tr { break-inside:avoid; }
+    #printAll .ck { display:inline-block; width:13px; height:13px; border:1.5px solid #333; }
+    #printAll .psig { display:flex; justify-content:space-around; font-weight:700; margin-top:22px; height:80px; }
+  }
   /* ô chọn có tìm kiếm (select[data-find]) */
   #findBox { position:fixed; z-index:9999; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(10,74,184,.18); display:flex; flex-direction:column; min-width:260px; max-width:420px; }
   #findBox input { margin:8px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; }
@@ -1113,12 +1129,36 @@ function slipData(mo) {
   const nccInfo = {}; M.nccs.forEach(n => { if (n.name) nccInfo[n.name] = [n.contact, n.phone].filter(Boolean).join("  "); });
   return { month: kyText(mo), addrs: M.addrNames, addrInfo, nccList: M.nccNames, nccInfo, items: items.filter(it => M.nccNames.includes(it.ncc)), orphan: items.filter(it => !M.nccNames.includes(it.ncc)).length };
 }
+// in tất cả phiếu giao của tháng: xếp theo điểm giao rồi NCC, mỗi phiếu 1 trang, cột "Đã nhận" để người nhận tick khi kiểm hàng
+function printAllSlips() {
+  const mo = UI.vm || M.open, d = slipData(mo);
+  let h = "", n = 0;
+  for (const a of d.addrs) for (const ncc of d.nccList) {
+    const l = d.items.filter(it => it.ncc === ncc && it.q[a] > 0); if (!l.length) continue;
+    const info = d.addrInfo[a] || {}; n++;
+    h += `<section class="pslip"><h2>PHIẾU GIAO HÀNG – ${esc(ncc)}</h2>
+      <table class="pinf"><tr><td><b>Điểm giao:</b> ${esc(a)}</td><td><b>Tháng:</b> ${esc(d.month)}</td></tr>
+      <tr><td colspan="2"><b>Địa chỉ giao:</b> ${esc(info.full || a)}</td></tr>
+      <tr><td><b>Người nhận:</b> ${esc([info.recv, info.phone].filter(Boolean).join("  ") || "–")}${info.note ? " (" + esc(info.note) + ")" : ""}</td><td><b>Liên hệ NCC:</b> ${esc(d.nccInfo[ncc] || "–")}</td></tr></table>
+      <table class="pt"><tr><th>STT</th><th>Mã món</th><th class="l">Tên món</th><th>ĐVT</th><th>SL đặt</th><th>SL nhận</th><th>Đã nhận</th><th class="l">Ghi chú</th></tr>
+      ${l.map((it, k) => `<tr><td>${k + 1}</td><td>${esc(it.code)}</td><td class="l">${esc(it.name)}</td><td>${esc(it.unit)}</td><td><b>${it.q[a]}</b></td><td></td><td><span class="ck"></span></td><td></td></tr>`).join("")}
+      <tr class="tot"><td colspan="4" class="l">${l.length} món</td><td><b>${l.reduce((s, it) => s + it.q[a], 0)}</b></td><td></td><td></td><td></td></tr></table>
+      <div class="psig"><div>Người giao (NCC)</div><div>Người nhận (ký, ghi họ tên)</div></div></section>`;
+  }
+  if (!n) { alert("Tháng này chưa có phiếu giao nào."); return; }
+  let box = $("printAll"); if (box) box.remove();
+  box = document.createElement("div"); box.id = "printAll"; box.innerHTML = h; document.body.appendChild(box);
+  document.body.classList.add("pa");
+  const done = () => { document.body.classList.remove("pa"); const b = $("printAll"); if (b) b.remove(); removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50);
+}
 function plan(d) { const out = []; for (const ncc of d.nccList) { const addrs = d.addrs.filter(a => d.items.some(it => it.ncc === ncc && it.q[a] > 0)); if (addrs.length) out.push({ ncc, addrs }); } return out; }
 function vPG() {
   const mo = UI.vm || M.open, d = slipData(mo), p = plan(d);
   const nSlip = p.reduce((s, x) => s + x.addrs.length, 0), grand = d.items.reduce((s, it) => s + Object.values(it.q).reduce((a, q) => a + q, 0) * it.price, 0);
   let h = `<div class="card noprint"><div class="row"><div><h2 style="margin:0">Phiếu giao hàng theo điểm giao</h2><p class="sub" style="margin:4px 0 0">Mỗi NCC × mỗi điểm giao có hàng = 1 phiếu. Bấm XUẤT PHIẾU: mỗi NCC 1 file Excel, mỗi điểm giao 1 sheet, trang hỏi nơi lưu (mặc định thư mục Tải xuống / Downloads).</p></div>
-    <div class="grow"></div><span class="lbl">Tháng</span>${monthSelect()}<button class="primary big" data-act="export">XUẤT PHIẾU</button></div><div id="expRes"></div></div>
+    <div class="grow"></div><span class="lbl">Tháng</span>${monthSelect()}<button class="primary big" data-act="export">XUẤT PHIẾU</button><button class="ghost big" data-act="printAll" title="In mọi phiếu giao của tháng, xếp theo điểm giao, mỗi phiếu 1 trang, có cột tick để người nhận kiểm hàng">IN TẤT CẢ PHIẾU</button></div><div id="expRes"></div></div>
     <div class="tiles noprint"><div class="tile"><div class="lbl">Số món có hàng</div><div class="n">${d.items.length}</div></div><div class="tile"><div class="lbl">Nhà cung cấp</div><div class="n">${p.length}</div></div>
     <div class="tile"><div class="lbl">Số phiếu</div><div class="n">${nSlip}</div></div><div class="tile"><div class="lbl">Tổng tiền (gồm VAT)</div><div class="n">${money(grand)}đ</div></div></div>
     <div class="card noprint"><b>Bấm vào ô để xem trước phiếu</b><div class="wrap" style="margin-top:8px"><table><tr><th class="l">NCC \\ Điểm giao</th>${d.addrs.map(a => `<th>${esc(a)}</th>`).join("")}<th>Cộng NCC</th></tr>`;
@@ -2094,6 +2134,7 @@ view.addEventListener("click", async e => {
   }
   else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
+  else if (a === "printAll") printAllSlips();
   else if (a === "pgSel") { UI.pgSel = [b.dataset.n, b.dataset.a]; render(); }
   else if (a === "pgClose") { UI.pgSel = null; render(); }
   else if (a === "export") exportAll();

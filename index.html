@@ -1141,6 +1141,32 @@ function slipData(mo) {
   return { month: kyText(mo), addrs: M.addrNames, addrInfo, nccList: M.nccNames, nccInfo, items: items.filter(it => M.nccNames.includes(it.ncc)), orphan: items.filter(it => !M.nccNames.includes(it.ncc)).length };
 }
 // in tất cả phiếu giao của tháng: xếp theo điểm giao rồi NCC, mỗi phiếu 1 trang, cột "Đã nhận" để người nhận tick khi kiểm hàng
+// In phiếu kiểm hàng THEO PHIẾU ĐẶT: mỗi phiếu 1 trang, người phụ trách phiếu (hoặc người nhận thay) tick từng món khi hàng về
+function printDeptSlips() {
+  const mo = UI.vm || M.open, mc = monthCalc(mo), ten = kyText(mo);
+  const ord = M.nccNames.concat([""]), nccK = n => { const i = ord.indexOf(n); return i < 0 ? 99 : i; };
+  let h = "", n = 0;
+  mc.deps.forEach((d, j) => {
+    const l = mc.rows.filter(r => r.perDept[j] > 0).sort((a, b) => nccK(a.it.ncc) - nccK(b.it.ncc) || a.it.i - b.it.i); if (!l.length) return;
+    const ad = M.addrs.map((a, k) => ({ a, k })).filter(x => l.some(r => r.perAD[x.k][j] > 0)), nhieu = ad.length > 1; n++;
+    const giao = r => ad.filter(x => r.perAD[x.k][j] > 0).map(x => esc(x.a.name) + (nhieu ? ": " + r.perAD[x.k][j] : "")).join("<br>");
+    h += `<section class="pslip"><h2>PHIẾU KIỂM NHẬN HÀNG – ${esc(d.name)}</h2>
+      <table class="pinf"><tr><td><b>Tháng:</b> ${esc(ten)}</td><td><b>Người phụ trách phiếu:</b> ${esc(leadText(d) || "–")}</td></tr>
+      <tr><td colspan="2"><b>Điểm giao:</b> ${ad.map(x => esc(x.a.full || x.a.name)).join(" · ") || esc(d.addr || "–")}</td></tr>
+      <tr><td colspan="2"><b>Người nhận thực tế (nếu khác người phụ trách):</b> ..............................................................</td></tr></table>
+      <table class="pt"><tr><th>STT</th><th>Mã món</th><th class="l">Tên món</th><th>ĐVT</th><th class="l">NCC</th>${nhieu ? '<th class="l">Giao tới</th>' : ""}<th>SL đặt</th><th>SL nhận</th><th>Đã nhận</th><th class="l">Ghi chú</th></tr>
+      ${l.map((r, k) => `<tr><td>${k + 1}</td><td>${esc(r.it.code)}</td><td class="l">${esc(r.it.name)}</td><td>${esc(r.it.unit)}</td><td class="l">${esc(r.it.ncc || "–")}</td>${nhieu ? `<td class="l">${giao(r)}</td>` : ""}<td><b>${r.perDept[j]}</b></td><td></td><td><span class="ck"></span></td><td></td></tr>`).join("")}
+      <tr class="tot"><td colspan="${nhieu ? 6 : 5}" class="l">${l.length} món</td><td><b>${l.reduce((s, r) => s + r.perDept[j], 0)}</b></td><td></td><td></td><td></td></tr></table>
+      <div class="psig"><div>Người giao</div><div>Người nhận (ký, ghi họ tên)</div></div></section>`;
+  });
+  if (!n) { alert("Tháng này chưa có phiếu nào đặt hàng."); return; }
+  let box = $("printAll"); if (box) box.remove();
+  box = document.createElement("div"); box.id = "printAll"; box.innerHTML = h; document.body.appendChild(box);
+  document.body.classList.add("pa");
+  const done = () => { document.body.classList.remove("pa"); const b = $("printAll"); if (b) b.remove(); removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50);
+}
 function printAllSlips() {
   const mo = UI.vm || M.open, d = slipData(mo);
   let h = "", n = 0;
@@ -1168,8 +1194,8 @@ function plan(d) { const out = []; for (const ncc of d.nccList) { const addrs = 
 function vPG() {
   const mo = UI.vm || M.open, d = slipData(mo), p = plan(d);
   const nSlip = p.reduce((s, x) => s + x.addrs.length, 0), grand = d.items.reduce((s, it) => s + Object.values(it.q).reduce((a, q) => a + q, 0) * it.price, 0);
-  let h = `<div class="card noprint"><div class="row"><div><h2 style="margin:0">④ Giao hàng & in phiếu kiểm</h2><p class="sub" style="margin:4px 0 0">Mỗi NCC × mỗi điểm giao có hàng = 1 phiếu. Bấm <b>IN TẤT CẢ PHIẾU KIỂM HÀNG</b> để in cho người nhận tick kiểm hàng. Bấm XUẤT PHIẾU: mỗi NCC 1 file Excel, mỗi điểm giao 1 sheet, trang hỏi nơi lưu (mặc định thư mục Tải xuống / Downloads).</p></div>
-    <div class="grow"></div><span class="lbl">Tháng</span>${monthSelect()}<button class="primary big" data-act="printAll" title="In mọi phiếu giao của tháng, xếp theo điểm giao, mỗi phiếu 1 trang, có cột tick để người nhận kiểm hàng">🖨 IN TẤT CẢ PHIẾU KIỂM HÀNG</button><button class="ghost big" data-act="export">XUẤT PHIẾU (Excel)</button></div><div id="expRes"></div></div>
+  let h = `<div class="card noprint"><div class="row"><div><h2 style="margin:0">④ Giao hàng & in phiếu kiểm</h2><p class="sub" style="margin:4px 0 0">Mỗi NCC × mỗi điểm giao có hàng = 1 phiếu. Khi hàng về, bấm <b>IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</b>: mỗi phiếu đặt 1 trang để người phụ trách phiếu tick kiểm từng món. Bấm XUẤT PHIẾU: mỗi NCC 1 file Excel, mỗi điểm giao 1 sheet, trang hỏi nơi lưu (mặc định thư mục Tải xuống / Downloads).</p></div>
+    <div class="grow"></div><span class="lbl">Tháng</span>${monthSelect()}<button class="primary big" data-act="printDept" title="Mỗi phiếu đặt 1 trang: đủ món phiếu đó đã đặt, cột SL nhận và ô tick để người phụ trách (hoặc người nhận thay) kiểm khi hàng về">🖨 IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</button><button class="ghost big" data-act="printAll" title="Mỗi NCC × mỗi điểm giao 1 trang – dùng khi kiểm theo từng chuyến của nhà cung cấp">In theo NCC & điểm giao</button><button class="ghost big" data-act="export">XUẤT PHIẾU (Excel)</button></div><div id="expRes"></div></div>
     <div class="tiles noprint"><div class="tile"><div class="lbl">Số món có hàng</div><div class="n">${d.items.length}</div></div><div class="tile"><div class="lbl">Nhà cung cấp</div><div class="n">${p.length}</div></div>
     <div class="tile"><div class="lbl">Số phiếu</div><div class="n">${nSlip}</div></div><div class="tile"><div class="lbl">Tổng tiền (gồm VAT)</div><div class="n">${money(grand)}đ</div></div></div>
     <div class="card noprint"><b>Bấm vào ô để xem trước phiếu</b><div class="wrap" style="margin-top:8px"><table><tr><th class="l">NCC \\ Điểm giao</th>${d.addrs.map(a => `<th>${esc(a)}</th>`).join("")}<th>Cộng NCC</th></tr>`;
@@ -1320,7 +1346,7 @@ function vGuide() {
     <p>• <b>Trước ngày ${M.lockDay}:</b> ở thẻ <b>①</b>, nhắc phiếu chưa điền / chưa nộp, đánh dấu phiếu đã được duyệt.</p>
     <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Cài đặt, mục 3. Ai thuộc phiếu nào ghi ở cột Phiếu VPP, tab Danh sách nhân viên trong Google Sheet.</p>
     <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Thẻ <b>② Tổng hợp tháng</b>: rà số lượng, xử lý hàng ngoài danh mục. Thẻ <b>③ Đặt hàng NCC</b>: gửi đơn cho từng nhà cung cấp.</p>
-    <p>• <b>Khi hàng về:</b> thẻ <b>④ Giao hàng & in phiếu kiểm</b> – bấm <b>IN TẤT CẢ PHIẾU KIỂM HÀNG</b> để in cho người nhận tick, hoặc XUẤT PHIẾU ra Excel.</p>
+    <p>• <b>Khi hàng về:</b> thẻ <b>④ Giao hàng & in phiếu kiểm</b> – bấm <b>IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</b> – mỗi phiếu 1 trang cho người phụ trách phiếu (hoặc người nhận thay) tick kiểm.</p>
     <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào thẻ <b>⑤ Chốt tháng & cả năm</b>, bấm Chốt tháng.</p>
     <p>• Phòng nộp trễ: Quản trị → Cài đặt, chọn tháng ở ô “HR mở tay”. Xong thì chọn ô trống.</p>
     <p>• Món không dùng nữa: Danh mục → chọn <b>Ngưng</b>, không xoá dòng. Hàng ngoài danh mục đặt thường xuyên thì thêm vào Danh mục.</p>
@@ -2159,6 +2185,7 @@ view.addEventListener("click", async e => {
   else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
   else if (a === "printAll") printAllSlips();
+  else if (a === "printDept") printDeptSlips();
   else if (a === "pgSel") { UI.pgSel = [b.dataset.n, b.dataset.a]; render(); }
   else if (a === "pgClose") { UI.pgSel = null; render(); }
   else if (a === "export") exportAll();

@@ -210,6 +210,7 @@
   #findBox li.on, #findBox li:not(.g):hover { background:#E8F0FD; }
   #findBox li.sel { color:var(--blue); font-weight:600; }
   #findBox .none { padding:8px 12px; color:var(--muted); }
+details.src{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:0 14px}details.src>summary{cursor:pointer;padding:14px 0;font-size:16px;list-style-position:inside}details.src[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}details.src>.card{box-shadow:none;border:0;padding-left:0;padding-right:0}
 .steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.steps .ghost{padding:10px 14px}
 </style>
 </head>
@@ -458,7 +459,7 @@ async function addDeptSheet(z, doc, wb, rels, relById, name, extra) {
 let book = null, bookMod = 0, bookName = "", dir = null, fileH = null, busy = false, M = null, memo = new Map(), testBuf = null;
 const edits = new Map();          // "sheet!ref" -> {s, r, ov, nv, auto}
 const structOps = [];
-const UI = { tab: "home", dept: localStorage.getItem("vpp_dept") || "", hr: false, vm: 0, poNcc: "", pgSel: null, grp: "", q: "", only: false, catQ: "", catExtra: 0, yearOnly: true, monthOnly: true, months12: false, conflicts: [] };
+const UI = { tab: "home", srcOpen: new Set(), nvQ: "", nvMore: false, dept: localStorage.getItem("vpp_dept") || "", hr: false, vm: 0, poNcc: "", pgSel: null, grp: "", q: "", only: false, catQ: "", catExtra: 0, yearOnly: true, monthOnly: true, months12: false, conflicts: [] };
 const badVals = new Map();     // ô nhập sai: giữ nguyên chữ đã gõ để người dùng thấy và sửa
 const fold = t => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");   // tìm không cần dấu
 const V = (s, r) => { const e = edits.get(s + "!" + r); return e ? e.nv : book.get(s, r); };
@@ -542,7 +543,7 @@ const ordOf = r => ORD.filter(o => o.r === r);
 async function loadStaff() {
   if (!UI.hr) { STAFF = null; return; }
   const out = [];
-  for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("employees").select("id,email,ho_ten,phieu_vpp,vp_lam_viec").order("id").range(i, i + 999); if (error) return; out.push(...data); if (data.length < 1000) break; }
+  for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("employees").select("id,email,ho_ten,msnv,bu,phong_ban,phieu_vpp,vp_lam_viec").order("id").range(i, i + 999); if (error) return; out.push(...data); if (data.length < 1000) break; }
   const m = {}; for (const p of out) { const v = T(p.phieu_vpp); if (v) (m[v] = m[v] || []).push({ email: p.email, ho_ten: p.ho_ten }); }
   STAFF = m; ALL = out;
 }
@@ -553,7 +554,7 @@ async function loadOrdY() {
   for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("orders").select("sheet,mo,r,email,qty").eq("yr", M.yr).gt("qty", 0).order("sheet").order("mo").order("r").order("email").range(i, i + 999); if (error) return; out.push(...data); if (data.length < 1000) break; }
   ORDY = out; memo = new Map();
 }
-// địa chỉ giao của 1 người: dòng địa chỉ (Cài đặt mục 1) có tên ngắn hoặc địa chỉ đầy đủ trùng cột "Văn phòng làm việc"
+// địa chỉ giao của 1 người: dòng địa chỉ (Danh sách nguồn → Địa chỉ giao hàng) có tên ngắn hoặc địa chỉ đầy đủ trùng cột "Văn phòng làm việc"
 const addrIdx = vp => { const v = T(vp).toLowerCase(); return v ? M.addrs.findIndex(a => a.name && (a.name.toLowerCase() === v || a.full.toLowerCase() === v)) : -1; };
 async function loadOrd() {
   if (!sb || !me || !book) return;
@@ -656,10 +657,10 @@ function deptStatus(d) {
 function warnings() {
   const w = [], mc = monthCalc(M.open), y = yearCalc();
   if (M.yearOver) w.push(`Đã tới đợt đặt cho tháng 01/${M.yearOver} nhưng dữ liệu đang là năm ${M.year}. Cần chuyển sang năm mới ở Quản trị → Cài đặt trước khi các phòng đặt.`);
-  if (mc.unassigned > 0) w.push(`Có ${mc.unassigned} số lượng chưa biết giao về đâu: người đặt chưa có Văn phòng làm việc khớp địa chỉ (Cài đặt mục 1) và phiếu chưa có địa chỉ mặc định (mục 3).`);
+  if (mc.unassigned > 0) w.push(`Có ${mc.unassigned} số lượng chưa biết giao về đâu: người đặt chưa có Văn phòng làm việc khớp địa chỉ (Danh sách nguồn → Địa chỉ giao hàng) và phiếu chưa có địa chỉ mặc định (mục 3).`);
   if (y.dept.some(x => x.lech > 0)) w.push("Có số tháng đã chốt bị sửa (xem Tổng năm, cột Lệch).");
   if (y.diff.some(v => v !== 0)) w.push("Có sheet phòng chưa khai báo hoặc sai tên (xem Tổng năm, dòng Chênh lệch).");
-  const noA = ALL.filter(p => T(p.phieu_vpp) && addrIdx(p.vp_lam_viec) < 0).length; if (noA) w.push({ t: `${noA} nhân viên có Văn phòng làm việc không khớp địa chỉ nào ở Cài đặt mục 1 – hàng của họ giao về địa chỉ mặc định của phiếu.`, fix: "vp" });
+  const noA = ALL.filter(p => T(p.phieu_vpp) && addrIdx(p.vp_lam_viec) < 0).length; if (noA) w.push({ t: `${noA} nhân viên có Văn phòng làm việc không khớp địa chỉ nào ở Danh sách nguồn → Địa chỉ giao hàng – hàng của họ giao về địa chỉ mặc định của phiếu.`, fix: "vp" });
   const orphan = mc.rows.filter(r => r.H > 0 && !M.nccNames.includes(r.it.ncc)).length; if (orphan) w.push(`${orphan} món có số lượng nhưng cột NCC ở Danh mục trống hoặc sai tên – sẽ không lên phiếu.`);
   if (UI.conflicts.length) w.push("OneDrive vừa tạo bản trùng: " + UI.conflicts.join(", ") + ". Có thể 2 người lưu cùng lúc – mở bản đó, nhập lại số còn thiếu vào trang này rồi xoá bản trùng.");
   return w;
@@ -669,7 +670,7 @@ function warnings() {
 // [mã, tên, chỉ HR, nhóm]
 // HR: thẻ xếp theo đúng thứ tự công việc mỗi tháng (1 → 5); việc ít làm gom vào Quản trị
 const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
-  ["cat", "Danh mục", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "root"], ["guide", "Hướng dẫn", 0, "adm"]];
+  ["cat", "Danh sách nguồn", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "root"], ["guide", "Hướng dẫn", 0, "adm"]];
 const GROUPS = { adm: "Quản trị" };
 UI.last = { adm: "cat" };
 // ---- v3.2: phân quyền theo chức năng. HR (role hr) có cả 8; Admin tuỳ chọn (role adm) chỉ những chức năng được tick ----
@@ -680,7 +681,7 @@ let PERMS = [];
 const can = p => !!UI.hr && PERMS.includes(p);                    // đang ở giao diện admin và có chức năng p
 const isAdm0 = () => !!me && (me.role0 === "hr" || me.role0 === "adm");
 const TPERM = { stat: "duyet", month: "tonghop", po: "tonghop", pg: "tonghop", year: "tonghop", cat: "danhmuc", set: "caidat", acc: "taikhoan" };
-const tabOk = t => !t[2] || (!!UI.hr && (!TPERM[t[0]] || can(TPERM[t[0]])));
+const tabOk = t => !t[2] || (!!UI.hr && (t[0] === "cat" ? srcOk() : !TPERM[t[0]] || can(TPERM[t[0]])));
 // ô nào được sửa theo chức năng – cùng luật với hàm cell_perm_ok trên máy chủ
 function cellOk(s, r) {
   if (s === SH.TC) return can("duyet");
@@ -742,7 +743,7 @@ function render() {
   const sy = window.scrollY, same1 = lastTab === UI.tab, scr = same1 ? [...$("view").querySelectorAll(".wrap")].map(w => [w.scrollTop, w.scrollLeft]) : [];
   lastTab = UI.tab;
   drawing = true;
-  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vCat, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
+  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
   drawing = false;
   window.scrollTo(0, sy);
   [...$("view").querySelectorAll(".wrap")].forEach((w, i) => { if (scr[i]) { w.scrollTop = scr[i][0]; w.scrollLeft = scr[i][1]; } });
@@ -828,7 +829,7 @@ async function impNv(file) {
     if (seen.has(e)) { warn.push(`Dòng ${x._r}: ${e} trùng dòng trên, bỏ qua.`); continue; }
     seen.add(e);
     for (const k of cols) o[k] = impText(k, x[k]);
-    if (o.vp_lam_viec && !vps.has(o.vp_lam_viec)) { warn.push(`${e}: Văn phòng làm việc “${o.vp_lam_viec}” chưa có ở Cài đặt mục 1 – giữ giá trị cũ.`); delete o.vp_lam_viec; }
+    if (o.vp_lam_viec && !vps.has(o.vp_lam_viec)) { warn.push(`${e}: Văn phòng làm việc “${o.vp_lam_viec}” chưa có ở Danh sách nguồn → Địa chỉ giao hàng – giữ giá trị cũ.`); delete o.vp_lam_viec; }
     if (o.phieu_vpp && !phs.has(o.phieu_vpp)) { warn.push(`${e}: Phiếu VPP “${o.phieu_vpp}” không có – để máy tự gắn theo BU + Phòng ban.`); delete o.phieu_vpp; }
     const p = byE.get(e);
     if (!p) { add.push(Object.assign({ email: e }, o)); continue; }
@@ -850,7 +851,7 @@ async function impDm(file) {
     const it = (o.code && byC.get(fold(o.code))) || (o.name && byN.get(fold(o.name)));
     if (it && seen.has(it.i)) { warn.push(`Dòng ${x._r}: ${o.code || o.name} trùng dòng trên, bỏ qua.`); continue; }
     if (o.status && !["Đang dùng", "Ngưng"].includes(o.status)) o.status = /ngung|ngừng/i.test(fold(o.status)) ? "Ngưng" : "Đang dùng";
-    if (o.ncc && !M.nccNames.includes(o.ncc)) warn.push(`${o.code || o.name}: nhà cung cấp “${o.ncc}” chưa có ở Cài đặt mục 2 – món sẽ không lên phiếu NCC.`);
+    if (o.ncc && !M.nccNames.includes(o.ncc)) warn.push(`${o.code || o.name}: nhà cung cấp “${o.ncc}” chưa có ở Danh sách nguồn → Nhà cung cấp – món sẽ không lên phiếu NCC.`);
     if (!it) { add.push(o); continue; }
     seen.add(it.i);
     const d = []; for (const k of Object.keys(o)) { const a = k === "price" ? (it.priceRaw ?? "") : it[k], b = o[k]; if (String(a ?? "") !== String(b ?? "")) d.push([k, a ?? "", b]); }
@@ -962,13 +963,13 @@ function vCover() {
     ${can("taikhoan") ? `<h2 style="margin:26px 0 10px">${me.role0 === "hr" ? "Dành cho HR" : "Quản trị"}</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
 }
 
-function vpFixList() {                                  // nhân viên có Văn phòng làm việc không khớp Cài đặt mục 1: chọn lại ngay tại đây
+function vpFixList() {                                  // nhân viên có Văn phòng làm việc không khớp Danh sách nguồn → Địa chỉ giao hàng: chọn lại ngay tại đây
   const ds = ALL.filter(p => T(p.phieu_vpp) && addrIdx(p.vp_lam_viec) < 0);
   const opt = M.addrNames.map(a => `<option>${esc(a)}</option>`).join("");
   return `<div class="wrap" style="margin-top:8px"><table><tr><th class="l">Nhân viên</th><th class="l">Email</th><th class="l">Phiếu</th><th class="l">Văn phòng hiện tại</th><th class="l">Chọn văn phòng làm việc</th></tr>${ds.map(p =>
     `<tr><td class="l">${esc(p.ho_ten)}</td><td class="l">${esc(p.email)}</td><td class="l">${esc(p.phieu_vpp)}</td><td class="l">${esc(p.vp_lam_viec) || "<span class='muted'>trống</span>"}</td>
     <td class="l"><select class="t" data-vpfix="${p.id}" aria-label="Văn phòng làm việc của ${esc(p.ho_ten)}"><option value="">– chọn –</option>${opt}</select></td></tr>`).join("")}</table></div>
-    <p class="sub" style="margin:6px 0 0">Chọn là lưu ngay. Văn phòng chưa có trong danh sách: thêm ở <button class="lnk" data-act="goSet">Quản trị → Cài đặt, mục 1</button>.</p>`;
+    <p class="sub" style="margin:6px 0 0">Chọn là lưu ngay. Văn phòng chưa có trong danh sách: thêm ở <button class="lnk" data-act="goSet">Quản trị → Danh sách nguồn → Địa chỉ giao hàng</button>.</p>`;
 }
 function vHome() {
   const ds = M.depts.filter(d => d.name).map(d => ({ d, s: deptStatus(d) })), w = warnings();
@@ -1312,6 +1313,35 @@ function vYear() {
   return h + `</table></div></div>`;
 }
 
+const SRC = [["cat", "Danh mục món (VPP & hoá phẩm)", "danhmuc"], ["nv", "Danh sách nhân viên", "nhanvien"], ["dept", "Phiếu đặt & người phụ trách", "caidat"], ["ncc", "Nhà cung cấp", "caidat"], ["addr", "Địa chỉ giao hàng", "caidat"]];
+const srcOk = () => SRC.some(x => can(x[2]));
+function srcCount(k) {
+  if (k === "cat") return M.items.filter(it => it.code).length + " món";
+  if (k === "nv") return ALL.length + " người" + (ALL.filter(p => !T(p.phieu_vpp)).length ? " · " + ALL.filter(p => !T(p.phieu_vpp)).length + " chưa có phiếu" : "");
+  if (k === "dept") return M.depts.filter(d => d.name).length + " phiếu";
+  if (k === "ncc") return M.nccs.filter(n => n.name).length + " NCC";
+  return M.addrs.filter(a => a.name).length + " địa chỉ";
+}
+function srcStaff() {
+  const q = fold(UI.nvQ.trim()), ok = can("nhanvien"), ph = M.depts.filter(d => d.name).map(d => d.name);
+  const l = ALL.filter(p => !q || fold([p.ho_ten, p.email, p.msnv, p.bu, p.phong_ban, p.phieu_vpp, p.vp_lam_viec].join(" ")).includes(q) || (q === "chua co phieu" && !T(p.phieu_vpp)))
+    .sort((a, b) => T(a.phieu_vpp).localeCompare(T(b.phieu_vpp), "vi") || a.ho_ten.localeCompare(b.ho_ten, "vi"));
+  const n = UI.nvMore ? l.length : Math.min(l.length, 60);
+  const sel = (p, k, list) => ok ? `<select class="t" style="width:auto;max-width:230px" data-nvset="${k}" data-id="${p.id}" aria-label="${esc(p.ho_ten)}"><option value="">–</option>${list.map(v => `<option${v === T(p[k]) ? " selected" : ""}>${esc(v)}</option>`).join("")}${T(p[k]) && !list.includes(T(p[k])) ? `<option selected>${esc(p[k])}</option>` : ""}</select>` : esc(p[k] || "");
+  return (ok ? vImp("nv") : "") + `<div class="card"><div class="row"><input type="text" class="t" style="width:300px" data-ui="nvQ" data-key="ui-nvQ" placeholder="Tìm tên, email, phòng, phiếu… (gõ “chưa có phiếu”)" value="${esc(UI.nvQ)}"><div class="grow"></div><span class="muted">${l.length}/${ALL.length} người</span></div>
+    <p class="sub" style="margin:6px 0 8px">Chọn Văn phòng làm việc / Phiếu VPP là lưu ngay. Sửa các cột khác: nhập file Excel ở trên hoặc sửa ở tab “Danh sách nhân viên” trên Google Sheet.</p>
+    <div class="wrap"><table><tr><th>STT</th><th>MSNV</th><th class="l">Họ tên</th><th class="l">Email</th><th class="l">BU</th><th class="l">Phòng ban</th><th class="l">Văn phòng làm việc</th><th class="l">Phiếu VPP</th></tr>
+    ${l.slice(0, n).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.msnv || "")}</td><td class="l">${esc(p.ho_ten)}</td><td class="l">${esc(p.email)}</td><td class="l">${esc(p.bu || "")}</td><td class="l">${esc(p.phong_ban || "")}</td><td class="l"${T(p.vp_lam_viec) && addrIdx(p.vp_lam_viec) >= 0 ? "" : " style='background:#FDE2E2'"}>${sel(p, "vp_lam_viec", M.addrNames)}</td><td class="l"${T(p.phieu_vpp) ? "" : " style='background:#FDE2E2'"}>${sel(p, "phieu_vpp", ph)}</td></tr>`).join("")}</table></div>
+    ${l.length > n ? `<button class="ghost" data-act="nvMore" style="margin-top:8px">Hiện hết ${l.length} người</button>` : ""}</div>`;
+}
+function vSrc() {
+  const parts = {}; if (can("caidat")) setLists().split(/<!--S:(\w+)-->/).forEach((x, i, a) => { if (i % 2) parts[x] = a[i + 1].replace(/<h3[^>]*>[\s\S]*?<\/h3>/, ""); });
+  const body = k => k === "cat" ? vCat() : k === "nv" ? srcStaff() : parts[k] || "";
+  const ds = SRC.filter(x => can(x[2]));
+  return `<div class="card"><div class="row"><h2 style="margin:0">Danh sách nguồn</h2><div class="grow"></div><button class="ghost" data-act="srcAll" data-v="1">Mở tất cả</button><button class="ghost" data-act="srcAll" data-v="0">Thu tất cả</button></div>
+    <p class="sub" style="margin:6px 0 0">Các danh sách gốc mà web dùng để tính. Bấm vào tên mục để mở / thu gọn.</p></div>
+    ${ds.map(([k, t]) => `<details class="src" data-src="${k}"${UI.srcOpen.has(k) ? " open" : ""}><summary><b>${t}</b> <span class="muted">· ${srcCount(k)}</span></summary>${UI.srcOpen.has(k) ? body(k) : ""}</details>`).join("")}`;
+}
 function vCat() {
   const used = M.items.reduce((mx, it) => (it.code || it.name || it.group || it.unit || it.priceRaw !== null || it.ncc) ? it.i : mx, -1);
   const last = Math.min(N_ITEM - 1, used + UI.catExtra);
@@ -1353,12 +1383,17 @@ function vSet() {
     <div class="row"><div><div class="lbl">Năm</div>${c("B3", "num", { w: "90px" })}</div>
     <div><div class="lbl">Tháng đang mở</div>${c("D3", "sel", { list: months })}</div>
     <div><div class="lbl">Hạn nộp</div>${c("F3", "text", { w: "130px", ph: "dd/mm/yyyy" })}</div></div></div>`);
-  h += `<div class="card"><h3 style="margin-top:0">1. Địa chỉ giao hàng (tối đa 8)</h3><table><tr><th>STT</th><th class="l">Tên ngắn (tiêu đề cột)</th><th class="l" title="Ghi đúng chữ ở cột Văn phòng làm việc của danh sách nhân viên">Địa chỉ đầy đủ (= cột Văn phòng làm việc)</th><th class="l">Người nhận</th><th class="l">Số điện thoại</th><th class="l">Ghi chú giao hàng</th></tr>`;
+  return h;
+}
+function setLists() {                                    // 3 danh sách nguồn ở Cài đặt (đánh dấu <!--S:…--> để tách mục)
+  const c = (r, k, o) => inp(SH.CD, r, k, o);
+  let h = "";
+  h += `<!--S:addr--><div class="card"><h3 style="margin-top:0">1. Địa chỉ giao hàng (tối đa 8)</h3><table><tr><th>STT</th><th class="l">Tên ngắn (tiêu đề cột)</th><th class="l" title="Ghi đúng chữ ở cột Văn phòng làm việc của danh sách nhân viên">Địa chỉ đầy đủ (= cột Văn phòng làm việc)</th><th class="l">Người nhận</th><th class="l">Số điện thoại</th><th class="l">Ghi chú giao hàng</th></tr>`;
   M.addrs.forEach((a, i) => { h += `<tr><td>${i + 1}</td>${"BCDEF".split("").map(col => `<td>${c(col + a.r, "text")}</td>`).join("")}</tr>`; });
-  h += `</table><p class="sub" style="margin:6px 0 0">Đổi tên ngắn của địa chỉ thì phải chọn lại địa chỉ cho các phòng ở mục 3.</p></div>
-    <div class="card"><h3 style="margin-top:0">2. Nhà cung cấp (tối đa 10)</h3><table><tr><th>STT</th><th class="l">Tên nhà cung cấp</th><th class="l">Nhóm hàng</th><th class="l">Người liên hệ</th><th class="l">Số điện thoại</th><th class="l">Email / ghi chú</th></tr>`;
+  h += `</table><p class="sub" style="margin:6px 0 0">Đổi tên ngắn của địa chỉ thì phải chọn lại địa chỉ cho các phiếu ở mục Phiếu đặt.</p></div>
+    <!--S:ncc--><div class="card"><h3 style="margin-top:0">2. Nhà cung cấp (tối đa 10)</h3><table><tr><th>STT</th><th class="l">Tên nhà cung cấp</th><th class="l">Nhóm hàng</th><th class="l">Người liên hệ</th><th class="l">Số điện thoại</th><th class="l">Email / ghi chú</th></tr>`;
   M.nccs.forEach((n, i) => { h += `<tr><td>${i + 1}</td>${"BCDEF".split("").map(col => `<td>${c(col + n.r, "text")}</td>`).join("")}</tr>`; });
-  h += `</table></div><div class="card"><h3 style="margin-top:0">3. Phiếu đặt và người phụ trách (tối đa 30)</h3>
+  h += `</table></div><!--S:dept--><div class="card"><h3 style="margin-top:0">3. Phiếu đặt và người phụ trách (tối đa 30)</h3>
     <p class="sub">Mỗi phiếu là 1 phòng ban của 1 BU (tên dạng <b>Phòng ban - BU</b>, Shared service viết SS; Ban Giám Đốc chung 1 phiếu). Nhân viên tự vào phiếu theo cột BU và Phòng ban; trường hợp đặc biệt HR chọn tay ở cột <b>Phiếu VPP</b> (Google Sheet). Hàng giao về <b>Văn phòng làm việc</b> của từng người. Người đó chỉ thấy phiếu của mình, tự ghi số, web lưu tên người đặt.
     Mỗi phiếu <b>1 người phụ trách</b>: sửa được số của mọi người, tổng hợp và bấm Nộp phiếu. Đổi tên phiếu thì số đã đặt và cột Phiếu VPP của nhân viên tự đổi theo.</p>`;
   const miss = STAFF ? Object.keys(STAFF).filter(v => !M.depts.some(d => d.name === v)).sort((a, b) => a.localeCompare(b, "vi")) : [], free = M.depts.filter(d => !d.name).length, noP = ALL.filter(p => !T(p.phieu_vpp)).length;
@@ -1401,7 +1436,7 @@ function vGuide() {
     <p>Các thẻ trên cùng đánh số theo thứ tự làm mỗi tháng: ① → ④.</p>
     <p>• <b>Ngày 1:</b> đợt mới tự mở. Ở thẻ <b>① Theo dõi & duyệt</b>, bỏ dấu Đã duyệt của đợt trước.</p>
     <p>• <b>Trước ngày ${M.lockDay}:</b> ở thẻ <b>①</b>, nhắc phiếu chưa điền / chưa nộp, đánh dấu phiếu đã được duyệt.</p>
-    <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Cài đặt, mục 3. Ai thuộc phiếu nào ghi ở cột Phiếu VPP, tab Danh sách nhân viên trong Google Sheet.</p>
+    <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Danh sách nguồn → Phiếu đặt &amp; người phụ trách. Ai thuộc phiếu nào: mục Danh sách nhân viên (cột Phiếu VPP).</p>
     <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Thẻ <b>② Tổng hợp &amp; báo cáo</b>: rà số lượng, xử lý hàng ngoài danh mục. Thẻ <b>③ Đặt hàng NCC</b>: gửi đơn cho từng nhà cung cấp.</p>
     <p>• <b>Khi hàng về:</b> thẻ <b>④ Giao hàng & in phiếu kiểm</b> – bấm <b>IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</b> – mỗi phiếu 1 trang cho người phụ trách phiếu (hoặc người nhận thay) tick kiểm.</p>
     <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào thẻ <b>② Tổng hợp & báo cáo</b> (mục 3), bấm Chốt tháng. Chọn chu kỳ Quý / Khoảng tháng / Cả năm ở đầu thẻ để xem báo cáo nhiều tháng.</p>
@@ -1964,7 +1999,7 @@ function vAcc() {
   if (accList.err) return `<div class="card"><h2>Thiết đặt tài khoản</h2><div class="warnbox">${esc(accList.err)}</div></div>`;
   const depts = M.depts.filter(d => d.name).map(d => d.name), none = depts.filter(d => !accList.some(m => m.dept === d));
   const dOpt = v => `<option value="">– Phòng –</option>${depts.map(d => `<option${d === v ? " selected" : ""}>${esc(d)}</option>`).join("")}${v && !depts.includes(v) ? `<option selected>${esc(v)}</option>` : ""}`;
-  let h = vReq() + (can("nhanvien") ? vImp("nv") : "") + `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
+  let h = vReq() + `<div class="card"><h2>Thiết đặt tài khoản</h2><p class="sub">Thêm email là có tài khoản ngay với mật khẩu mặc định. Danh sách này khớp với tab “Tài khoản” trong Google Sheet, sửa bên nào cũng được.</p>
   <div class="row"><input id="acEm" class="t" type="email" aria-label="Email" placeholder="email@vietmap.vn" style="width:240px">
   <input id="acName" class="t" aria-label="Họ tên" placeholder="Họ tên" style="width:180px">
   <select id="acRole" class="t" aria-label="Quyền"><option value="dept">Đại diện phòng</option><option value="nv">Nhân viên (chỉ xem của mình)</option><option value="adm">Admin (tuỳ chọn chức năng)</option>${me.role0 === "hr" ? `<option value="hr">HR (toàn quyền)</option>` : ""}</select>
@@ -2080,6 +2115,15 @@ view.addEventListener("change", e => {
   if (el.dataset.o || el.dataset.oe) return ordInput(el);
   if (el.dataset.acc) return accEdit(el);
   if (el.dataset.accp) return accPerm(el);
+  if (el.dataset.nvset) {
+    const p = ALL.find(x => String(x.id) === el.dataset.id), k = el.dataset.nvset, v = el.value; if (!p || !can("nhanvien")) return;
+    el.disabled = true;
+    sb.from("employees").update({ [k]: v }).eq("id", p.id).then(async ({ error }) => {
+      if (error) { el.disabled = false; say("err", "Chưa lưu được: " + error.message); return; }
+      say("ok", `Đã đổi ${k === "phieu_vpp" ? "phiếu" : "văn phòng"} của ${p.ho_ten} thành “${v || "trống"}”.`); await loadStaff(); render();
+    });
+    return;
+  }
   if (el.dataset.vpfix) {
     const p = ALL.find(x => String(x.id) === el.dataset.vpfix), v = el.value; if (!p || !v || !can("nhanvien")) return;
     el.disabled = true;
@@ -2101,7 +2145,8 @@ view.addEventListener("change", e => {
   else return;
   render();
 });
-view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "q" || u === "catQ") { UI[u] = e.target.value; render(); } });
+view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "q" || u === "catQ" || u === "nvQ") { UI[u] = e.target.value; render(); } });
+view.addEventListener("toggle", e => { const d = e.target; if (!d.dataset || !d.dataset.src) return; const k = d.dataset.src, was = UI.srcOpen.has(k); d.open ? UI.srcOpen.add(k) : UI.srcOpen.delete(k); if (d.open && !was) render(); }, true);
 // Enter / mũi tên: sang món kế trong cùng cột
 view.addEventListener("keydown", e => {
   const el = e.target;
@@ -2199,7 +2244,9 @@ view.addEventListener("click", async e => {
   else if (a === "goReq") { UI.tab = "acc"; render(); window.scrollTo(0, 0); }
   else if (/^req(Pw|Ok|No)$/.test(a)) reqAct(a, b.dataset.id);
   else if (a === "vpFix") { UI.vpFix = !UI.vpFix; render(); }
-  else if (a === "goSet") { UI.tab = "set"; render(); window.scrollTo(0, 0); }
+  else if (a === "goSet") { UI.tab = "cat"; UI.srcOpen.add("addr"); render(); window.scrollTo(0, 0); }
+  else if (a === "srcAll") { UI.srcOpen = new Set(b.dataset.v === "1" ? SRC.map(x => x[0]) : []); render(); }
+  else if (a === "nvMore") { UI.nvMore = true; render(); }
   else if (a === "perK") { UI.per = Object.assign({}, UI.per, { k: b.dataset.k }); render(); }
   else if (a === "goMonth") { UI.tab = "month"; UI.vm = 0; render(); window.scrollTo(0, 0); }
   else if (a === "goDept") { if (!UI.hr && b.dataset.d !== UI.dept) return; UI.dept = b.dataset.d; localStorage.setItem("vpp_dept", UI.dept); UI.tab = "order"; ORD = []; render(); window.scrollTo(0, 0); loadOrd().then(render); }

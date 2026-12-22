@@ -668,7 +668,7 @@ function warnings() {
 // ======================= GIAO DIỆN =======================
 // [mã, tên, chỉ HR, nhóm]
 // HR: thẻ xếp theo đúng thứ tự công việc mỗi tháng (1 → 5); việc ít làm gom vào Quản trị
-const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp tháng", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1], ["year", "⑤ Chốt tháng & cả năm", 1],
+const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
   ["cat", "Danh mục", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "root"], ["guide", "Hướng dẫn", 0, "adm"]];
 const GROUPS = { adm: "Quản trị" };
 UI.last = { adm: "cat" };
@@ -958,7 +958,7 @@ function vCover() {
     ${can("taikhoan") && reqs.length ? `<div class="warnbox row">🔔 Có ${reqs.length} yêu cầu chờ xử lý: ${reqText()} <button class="ghost" data-act="goReq">Xem và xử lý</button></div>` : ""}
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", can("duyet") ? "stat" : "order", f)}
     ${toolTiles(ai)}${repTile()}</div>
-    ${UI.hr && can("tonghop") ? `<h2 style="margin:26px 0 10px">Đặt VPP – việc hằng tháng</h2><div class="steps">${TABS.filter(t => /^[①-⑤]/.test(t[1]) && tabOk(t)).map(t => `<button class="ghost" data-act="goTool" data-t="${t[0]}">${esc(t[1])}</button>`).join('<span class="muted">→</span>')}</div>` : ""}
+    ${UI.hr && can("tonghop") ? `<h2 style="margin:26px 0 10px">Đặt VPP – việc hằng tháng</h2><div class="steps">${TABS.filter(t => /^[①-④]/.test(t[1]) && tabOk(t)).map(t => `<button class="ghost" data-act="goTool" data-t="${t[0]}">${esc(t[1])}</button>`).join('<span class="muted">→</span>')}</div>` : ""}
     ${can("taikhoan") ? `<h2 style="margin:26px 0 10px">${me.role0 === "hr" ? "Dành cho HR" : "Quản trị"}</h2><div class="tools">${tile("acc", "Thiết đặt tài khoản", "Cấp quyền, đổi phòng, đặt lại mật khẩu", "acc", "Dùng chung cho mọi công cụ")}</div>` : ""}`;
 }
 
@@ -1090,15 +1090,50 @@ function xMonth(mo) {
 }
 
 function monthSelect() { return `<select class="t" style="width:auto" data-ui="vm">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === (UI.vm || M.open) ? " selected" : ""}>${kyText(i + 1)}${i + 1 === M.open ? " (đang mở)" : ""}</option>`).join("")}</select>`; }
+// ② Tổng hợp & báo cáo: 1 thẻ, lọc theo chu kỳ (tháng / quý / khoảng tháng / cả năm)
+function perMos() {
+  const p = UI.per || { k: "m" }, o = UI.vm || M.open;
+  if (p.k === "y") return Array.from({ length: 12 }, (_, i) => i + 1);
+  if (p.k === "q") { const q = p.q || Math.ceil(o / 3); return [3 * q - 2, 3 * q - 1, 3 * q]; }
+  if (p.k === "r") { const a = Math.min(p.a || 1, p.b || o), b = Math.max(p.a || 1, p.b || o); return Array.from({ length: b - a + 1 }, (_, i) => a + i); }
+  return [o];
+}
+function perText(mos) { return mos.length === 1 ? kyText(mos[0]) : mos.length === 12 ? `cả năm ${M.year}` : `T${mos[0]}–T${mos[mos.length - 1]}/${M.year}`; }
+function sumCalc(mos) {                                  // cộng monthCalc của nhiều tháng (các dòng cùng thứ tự món)
+  if (mos.length === 1) return monthCalc(mos[0]);
+  const cs = mos.map(monthCalc), b = cs[0];
+  const rows = b.rows.map((r, i) => {
+    const rs = cs.map(c => c.rows[i]), perDept = r.perDept.map((_, j) => rs.reduce((s, x) => s + x.perDept[j], 0));
+    const perAD = r.perAD.map((row, a) => row.map((_, j) => rs.reduce((s, x) => s + x.perAD[a][j], 0))), perAddr = perAD.map(x => x.reduce((p, q) => p + q, 0));
+    const H = perDept.reduce((p, q) => p + q, 0); return { it: r.it, perDept, H, perAddr, perAD, amount: H * r.it.price };
+  });
+  return { deps: b.deps, rows, unassigned: cs.reduce((s, c) => s + c.unassigned, 0) };
+}
 function vMonth() {
-  const mo = UI.vm || M.open, mc = monthCalc(mo), A = M.addrs.filter(a => a.name), va = M.addrs.findIndex(a => a.name && a.name === UI.va), pd = r => va >= 0 ? r.perAD[va] : r.perDept;
-  const rows = mc.rows.filter(r => !UI.monthOnly || r.H > 0);
-  const tot = mc.rows.reduce((s, r) => s + r.amount, 0);
-  let h = `<div class="card"><div class="row"><h2 style="margin:0">Tổng hợp theo tháng</h2><div class="grow"></div>${monthSelect()}
-    <label class="muted"><input type="checkbox" data-ui="monthOnly"${UI.monthOnly ? " checked" : ""}> Chỉ món có đặt</label><button class="ghost noprint" data-act="print">In</button></div>
-    <div class="row" style="margin-top:8px"><span class="muted">Cột phiếu tính tại:</span><select class="t" style="width:auto" data-ui="va"><option value="">Mọi địa chỉ</option>${A.map(a => `<option${a.name === UI.va ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>
-    <p class="sub" style="margin:6px 0 0">Tự tính. Hàng của mỗi người giao về <b>Văn phòng làm việc</b> của người đó. Cột theo địa chỉ giao, rồi theo từng phiếu${va >= 0 ? ` <b>tại ${esc(UI.va)}</b> (dùng để phát hàng ở đó)` : ""}. Tổng tiền: <b>${money(tot)}đ</b>${mc.unassigned > 0 ? ` · <span style="color:var(--err);font-weight:700">Số lượng chưa gán địa chỉ: ${mc.unassigned}</span>` : ""}</p></div>${xMonth(mo)}
-    <div class="wrap"><table class="mon"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l nm">Tên món</th><th>ĐVT</th><th class="l ncc">Nhà cung cấp</th><th>Đơn giá</th><th>TỔNG SL</th><th>Thành tiền</th>
+  const mos = perMos(), one = mos.length === 1, p = UI.per || { k: "m" }, kq = perText(mos), y = yearCalc();
+  const mc = sumCalc(mos), A = M.addrs.filter(a => a.name), va = M.addrs.findIndex(a => a.name && a.name === UI.va), pd = r => va >= 0 ? r.perAD[va] : r.perDept;
+  const rows = mc.rows.filter(r => !UI.monthOnly || r.H > 0), tot = mc.rows.reduce((s, r) => s + r.amount, 0), sl = mc.rows.reduce((s, r) => s + r.H, 0);
+  const nPh = mc.deps.filter((d, j) => mc.rows.some(r => r.perDept[j] > 0)).length;
+  const chip = (k, t, extra = "") => `<button class="${p.k === k ? "" : "ghost"}" data-act="perK" data-k="${k}">${t}</button>${extra}`;
+  const mSel = (ui, v) => `<select class="t" style="width:auto" data-ui="${ui}">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === v ? " selected" : ""}>T${i + 1}${i + 1 === M.open ? " (đang mở)" : ""}</option>`).join("")}</select>`;
+  const pe = UI.per || {}, qv = pe.q || Math.ceil((UI.vm || M.open) / 3);
+  let h = `<div class="card"><div class="row"><h2 style="margin:0">② Tổng hợp & báo cáo</h2><div class="grow"></div><button class="ghost noprint" data-act="print">In</button></div>
+    <div class="row noprint" style="flex-wrap:wrap;gap:6px;margin-top:10px"><span class="lbl">Chu kỳ:</span>
+      ${chip("m", "Tháng")}${p.k === "m" ? monthSelect() : ""}
+      ${chip("q", "Quý")}${p.k === "q" ? `<select class="t" style="width:auto" data-ui="perQ">${[1, 2, 3, 4].map(q => `<option value="${q}"${q === qv ? " selected" : ""}>Quý ${q}</option>`).join("")}</select>` : ""}
+      ${chip("r", "Khoảng tháng")}${p.k === "r" ? `từ ${mSel("perA", pe.a || 1)} đến ${mSel("perB", pe.b || UI.vm || M.open)}` : ""}
+      ${chip("y", "Cả năm")}</div>
+    <div class="row" style="flex-wrap:wrap;gap:28px;margin-top:14px">
+      <div><div class="muted">Tổng tiền ${esc(kq)}</div><div style="font-size:24px;font-weight:700">${money(tot)}đ</div></div>
+      <div><div class="muted">Số lượng</div><div style="font-size:24px;font-weight:700">${sl}</div></div>
+      <div><div class="muted">Phiếu có đặt</div><div style="font-size:24px;font-weight:700">${nPh}/${mc.deps.length}</div></div>
+      <div><div class="muted">Số món có đặt</div><div style="font-size:24px;font-weight:700">${mc.rows.filter(r => r.H > 0).length}</div></div></div></div>`;
+  // 1. theo món
+  h += `<div class="card"><div class="row"><h3 style="margin:0">1. Theo món – ${esc(kq)}</h3><div class="grow"></div>
+    <label class="muted"><input type="checkbox" data-ui="monthOnly"${UI.monthOnly ? " checked" : ""}> Chỉ món có đặt</label>
+    <span class="muted">Cột phiếu tính tại:</span><select class="t" style="width:auto" data-ui="va"><option value="">Mọi địa chỉ</option>${A.map(a => `<option${a.name === UI.va ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>
+    <p class="sub" style="margin:6px 0 0">Hàng của mỗi người giao về <b>Văn phòng làm việc</b> của người đó. Cột theo địa chỉ giao, rồi theo từng phiếu${va >= 0 ? ` <b>tại ${esc(UI.va)}</b>` : ""}.${mc.unassigned ? ` <b style="color:var(--err)">${mc.unassigned} số lượng chưa biết giao về đâu.</b>` : ""}</p>
+    <div class="wrap" style="margin-top:8px"><table class="mon"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l nm">Tên món</th><th>ĐVT</th><th class="l ncc">Nhà cung cấp</th><th>Đơn giá</th><th>TỔNG SL</th><th>Thành tiền</th>
     ${A.map(a => `<th class="d" style="background:#1E6FD9">${esc(a.name)}</th>`).join("")}${mc.deps.map((d, j) => va >= 0 && !mc.rows.some(r => r.perAD[va][j]) ? "" : `<th class="d" style="background:#0F52BA">${esc(d.name)}</th>`).join("")}</tr>`;
   const show = mc.deps.map((d, j) => va < 0 || mc.rows.some(r => r.perAD[va][j] > 0));
   rows.forEach((r, n) => {
@@ -1107,8 +1142,30 @@ function vMonth() {
       ${M.addrs.map((a, j) => a.name ? `<td>${r.perAddr[j] || ""}</td>` : "").join("")}${pd(r).map((v, j) => show[j] ? `<td>${v || ""}</td>` : "").join("")}</tr>`;
   });
   const sA = M.addrs.map((a, j) => mc.rows.reduce((s, r) => s + r.perAddr[j], 0)), sD = mc.deps.map((_, j) => mc.rows.reduce((s, r) => s + pd(r)[j], 0)).filter((_, j) => show[j]);
-  h += `<tr class="tot"><td colspan="3"></td><td class="l nm">Cộng</td><td colspan="3"></td><td>${mc.rows.reduce((s, r) => s + r.H, 0)}</td><td class="r">${money(tot)}</td>${M.addrs.map((a, j) => a.name ? `<td>${sA[j] || ""}</td>` : "").join("")}${sD.map(v => `<td>${v || ""}</td>`).join("")}</tr>`;
-  return h + `</table></div>`;
+  h += `<tr class="tot"><td colspan="3"></td><td class="l nm">Cộng</td><td colspan="3"></td><td>${sl}</td><td class="r">${money(tot)}</td>${M.addrs.map((a, j) => a.name ? `<td>${sA[j] || ""}</td>` : "").join("")}${sD.map(v => `<td>${v || ""}</td>`).join("")}</tr></table></div></div>`;
+  // 2. tiền theo NCC, mỗi tháng 1 cột
+  const mh = mos.map(mo => `<th class="${mo === M.open ? "cur" : ""}">T${mo}</th>`).join(""), cur = mo => mo === M.open ? "cur " : "";
+  const tt = mos.map(() => 0);
+  h += `<div class="card"><h3 style="margin-top:0">2. Tiền theo nhà cung cấp (VNĐ) – đơn giá hiện tại ở Danh mục</h3><div class="wrap"><table><tr><th class="l">Nhà cung cấp</th>${mh}<th>Cộng</th></tr>`;
+  y.ncc.forEach(x => { if (!x.n.name) return; const v = mos.map(mo => x.mm[mo - 1]); if (!v.some(Boolean)) return; v.forEach((a, i) => tt[i] += a);
+    h += `<tr><td class="l">${esc(x.n.name)}</td>${v.map((a, i) => `<td class="${cur(mos[i])}r">${a ? money(a) : ""}</td>`).join("")}<td class="r"><b>${money(v.reduce((a, b) => a + b, 0))}</b></td></tr>`; });
+  h += `<tr class="tot"><td class="l">TỔNG CỘNG</td>${tt.map((a, i) => `<td class="${cur(mos[i])}r">${a ? money(a) : ""}</td>`).join("")}<td class="r">${money(tt.reduce((a, b) => a + b, 0))}</td></tr></table></div></div>`;
+  // 3. số lượng theo phiếu + chốt tháng
+  const chotM = mos.includes(UI.chotM) ? UI.chotM : mos.includes(M.open) ? M.open : mos[mos.length - 1];
+  h += `<div class="card"><div class="row"><h3 style="margin:0">3. Số lượng theo phiếu & số đã chốt</h3><div class="grow"></div>
+    <span class="muted">Cuối tháng bấm “Chốt” để lưu số của tháng đó. Ai sửa số cũ sau khi chốt, cột Lệch sẽ báo.</span>
+    <select data-ui="chotM">${mos.map(mo => `<option value="${mo}"${mo === chotM ? " selected" : ""}>T${mo}</option>`).join("")}</select><button class="primary" data-act="chot">Chốt tháng</button></div>
+    <div class="wrap" style="margin-top:8px"><table><tr><th class="l">Phiếu</th>${mh}<th>Cộng</th>${mos.map(mo => `<th style="background:#7A5A0F">Chốt T${mo}</th>`).join("")}<th style="background:#7A5A0F">Lệch</th></tr>`;
+  y.dept.forEach(x => {
+    if (!x.d.name) return;
+    const v = x.mm ? mos.map(mo => x.mm[mo - 1]) : null, lech = x.chot ? mos.filter(mo => { const c = x.chot[mo - 1]; return c !== null && c !== "" && !same(c, x.mm ? x.mm[mo - 1] : "–"); }).length : 0;
+    h += `<tr><td class="l">${esc(x.d.name)}</td>${v ? v.map((a, i) => `<td class="${cur(mos[i])}">${a || ""}</td>`).join("") + `<td><b>${v.reduce((a, b) => a + b, 0) || ""}</b></td>` : `<td colspan="${mos.length + 1}" class="muted">– chưa có sheet –</td>`}
+      ${mos.map(mo => `<td class="yel">${inp(SH.TN, colName(CHOT0 + mo - 1) + (B2_0 + x.d.k), "num", { w: "54px" })}</td>`).join("")}<td>${lech ? `<span class="tag t-no">${lech}</span>` : ""}</td></tr>`;
+  });
+  const dSum = mos.map(mo => y.diff[mo - 1]);
+  h += `<tr class="tot"><td class="l">Chênh lệch (phải = 0)</td>${dSum.map((v, i) => `<td class="${cur(mos[i])}" ${v ? "style='background:#FCA5A5'" : ""}>${v}</td>`).join("")}<td>${dSum.reduce((a, b) => a + b, 0)}</td><td colspan="${mos.length + 1}"></td></tr></table></div></div>`;
+  // 4. hàng ngoài danh mục của các tháng trong chu kỳ
+  return h + mos.map(mo => { const x = xMonth(mo); return x && !one ? x.replace("Hàng ngoài danh mục (", `Hàng ngoài danh mục T${mo} (`) : x; }).join("");
 }
 
 function vPO() {
@@ -1341,13 +1398,13 @@ function vGuide() {
   if (!UI.hr) return h;
   const rows = sheetText(SH.PB, 5);
   h += `<div class="card guide"><h3 style="margin-top:0">HR</h3>
-    <p>Các thẻ trên cùng đánh số theo thứ tự làm mỗi tháng: ① → ⑤.</p>
+    <p>Các thẻ trên cùng đánh số theo thứ tự làm mỗi tháng: ① → ④.</p>
     <p>• <b>Ngày 1:</b> đợt mới tự mở. Ở thẻ <b>① Theo dõi & duyệt</b>, bỏ dấu Đã duyệt của đợt trước.</p>
     <p>• <b>Trước ngày ${M.lockDay}:</b> ở thẻ <b>①</b>, nhắc phiếu chưa điền / chưa nộp, đánh dấu phiếu đã được duyệt.</p>
     <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Cài đặt, mục 3. Ai thuộc phiếu nào ghi ở cột Phiếu VPP, tab Danh sách nhân viên trong Google Sheet.</p>
-    <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Thẻ <b>② Tổng hợp tháng</b>: rà số lượng, xử lý hàng ngoài danh mục. Thẻ <b>③ Đặt hàng NCC</b>: gửi đơn cho từng nhà cung cấp.</p>
+    <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Thẻ <b>② Tổng hợp &amp; báo cáo</b>: rà số lượng, xử lý hàng ngoài danh mục. Thẻ <b>③ Đặt hàng NCC</b>: gửi đơn cho từng nhà cung cấp.</p>
     <p>• <b>Khi hàng về:</b> thẻ <b>④ Giao hàng & in phiếu kiểm</b> – bấm <b>IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</b> – mỗi phiếu 1 trang cho người phụ trách phiếu (hoặc người nhận thay) tick kiểm.</p>
-    <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào thẻ <b>⑤ Chốt tháng & cả năm</b>, bấm Chốt tháng.</p>
+    <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào thẻ <b>② Tổng hợp & báo cáo</b> (mục 3), bấm Chốt tháng. Chọn chu kỳ Quý / Khoảng tháng / Cả năm ở đầu thẻ để xem báo cáo nhiều tháng.</p>
     <p>• Phòng nộp trễ: Quản trị → Cài đặt, chọn tháng ở ô “HR mở tay”. Xong thì chọn ô trống.</p>
     <p>• Món không dùng nữa: Danh mục → chọn <b>Ngưng</b>, không xoá dòng. Hàng ngoài danh mục đặt thường xuyên thì thêm vào Danh mục.</p>
     ${rows.length ? `<details style="margin-top:12px"><summary>Nhật ký phiên bản (từ file Excel)</summary><table style="margin-top:8px"><tr><th>Phiên bản</th><th>Ngày</th><th class="l">Thay đổi</th></tr>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(fmtDate(r[1]))}</td><td class="l">${esc(r[2] ?? "")}</td></tr>`).join("")}</table></details>` : ""}</div>`;
@@ -2040,6 +2097,7 @@ view.addEventListener("change", e => {
   else if (u === "grp" || u === "poNcc" || u === "va") UI[u] = el.value;
   else if (u === "repYr") { REP.yr = +el.value; REP.data = null; render(); loadRep().then(render); return; }
   else if (u === "chotM") { UI.chotM = +el.value; return; }
+  else if (u === "perQ" || u === "perA" || u === "perB") { UI.per = Object.assign({}, UI.per, { [u.slice(3).toLowerCase()]: +el.value }); }
   else return;
   render();
 });
@@ -2142,6 +2200,7 @@ view.addEventListener("click", async e => {
   else if (/^req(Pw|Ok|No)$/.test(a)) reqAct(a, b.dataset.id);
   else if (a === "vpFix") { UI.vpFix = !UI.vpFix; render(); }
   else if (a === "goSet") { UI.tab = "set"; render(); window.scrollTo(0, 0); }
+  else if (a === "perK") { UI.per = Object.assign({}, UI.per, { k: b.dataset.k }); render(); }
   else if (a === "goMonth") { UI.tab = "month"; UI.vm = 0; render(); window.scrollTo(0, 0); }
   else if (a === "goDept") { if (!UI.hr && b.dataset.d !== UI.dept) return; UI.dept = b.dataset.d; localStorage.setItem("vpp_dept", UI.dept); UI.tab = "order"; ORD = []; render(); window.scrollTo(0, 0); loadOrd().then(render); }
   else if (a === "nop" || a === "moLai") {
@@ -2192,7 +2251,7 @@ view.addEventListener("click", async e => {
   else if (a === "dlDept") downloadDept();
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {
-    const mo = UI.chotM || M.open;
+    const mo = (perMos().includes(UI.chotM) ? UI.chotM : 0) || (perMos().includes(M.open) ? M.open : perMos().slice(-1)[0]);
     if (!await ask(`Chốt số lượng tháng ${mo} của các phòng (ghi đè số đã chốt trước đó của tháng này)?`)) return;
     for (const x of yearCalc().dept) if (x.d.name && x.mm) setEdit(SH.TN, colName(CHOT0 + mo - 1) + (B2_0 + x.d.k), x.mm[mo - 1], true);
     rebuild(); render(); say("ok", `Đã chốt tháng ${mo}. Trang đang tự lưu.`);

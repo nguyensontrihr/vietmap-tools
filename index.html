@@ -185,6 +185,15 @@
     body { background:#fff; } main { padding:0; } .card { border:0; padding:0; }
     .wrap { max-height:none; overflow:visible; border:0; } th { position:static; color:#000; background:#DDE7F5 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
+  /* ô chọn có tìm kiếm (select[data-find]) */
+  #findBox { position:fixed; z-index:9999; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(10,74,184,.18); display:flex; flex-direction:column; min-width:260px; max-width:420px; }
+  #findBox input { margin:8px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  #findBox ul { list-style:none; margin:0; padding:0 0 6px; overflow:auto; max-height:320px; }
+  #findBox li { padding:6px 12px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #findBox li.g { font-weight:700; cursor:default; color:var(--muted); padding-top:8px; }
+  #findBox li.on, #findBox li:not(.g):hover { background:#E8F0FD; }
+  #findBox li.sel { color:var(--blue); font-weight:600; }
+  #findBox .none { padding:8px 12px; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -727,7 +736,7 @@ function inp(s, r, kind, opts = {}) {
   const dis = opts.disabled ? " disabled" : "", key = ` data-key="${esc(s + "!" + r)}"`;
   const bv = badVals.get(s + "!" + r);
   const base = ` data-s="${esc(s)}" data-r="${r}" data-k="${kind}"${key}${dis}${opts.label ? ` aria-label="${esc(opts.label)}"` : ""}${kind === "int" ? ` inputmode="numeric" autocomplete="off"` : ""}`;
-  if (kind === "sel") return `<select class="t${chg}"${base}><option value=""></option>${opts.list.map(o => `<option${o === T(v) ? " selected" : ""}>${esc(o)}</option>`).join("")}${T(v) && !opts.list.includes(T(v)) ? `<option selected>${esc(T(v))}</option>` : ""}</select>`;
+  if (kind === "sel") return `<select class="t${chg}"${base}${opts.find ? " data-find" : ""}><option value=""></option>${opts.list.map(o => `<option${o === T(v) ? " selected" : ""}>${esc(o)}</option>`).join("")}${T(v) && !opts.list.includes(T(v)) ? `<option selected>${esc(T(v))}</option>` : ""}</select>`;
   if (kind === "chk") return `<input type="checkbox"${base} data-on="${esc(opts.on)}"${T(v) === opts.on ? " checked" : ""}>`;
   const bad = bv != null ? " bad" : kind === "int" && v !== null && v !== "" && !(typeof v === "number" && v >= 0 && Number.isInteger(v)) ? " bad" : "";
   const shown = bv != null ? bv : kind === "date" ? fmtDate(v) : (v ?? "");
@@ -1225,8 +1234,8 @@ function vSet() {
   h += `<table><tr><th>STT</th><th class="l">Tên phiếu</th><th class="l" title="Dùng cho hàng ngoài danh mục và người chưa có Văn phòng làm việc">Địa chỉ mặc định</th><th class="l">Người phụ trách</th><th class="l">Ghi chú</th><th>Số người</th><th>Sheet</th></tr>`;
   M.depts.forEach(d => {
     const sheetOk = !d.name || hasSheet(d.name), ppl = (STAFF && STAFF[d.name]) || [], le = leadEmail(d), raw = T(d.contact);
-    const leadCell = !d.name || !ALL.length ? c("D" + d.r, "text") : `<select class="t${edits.has(SH.CD + "!D" + d.r) ? " chg" : ""}" data-s="${esc(SH.CD)}" data-r="D${d.r}" data-k="sel" data-key="${esc(SH.CD + "!D" + d.r)}" aria-label="Người phụ trách ${esc(d.name)}" style="max-width:260px${le ? "" : ";background:#FDF3D8"}"><option value="">– Chọn người phụ trách –</option>${raw && !le ? `<option selected value="${esc(raw)}">${esc(raw)} (chưa khớp email, chọn lại)</option>` : ""}${ppl.length ? `<optgroup label="Người trong phiếu">${ppl.slice().sort(byName).map(p => opt(p, le)).join("")}</optgroup>` : ""}<optgroup label="Nhân viên khác">${ALL.filter(p => !ppl.some(x => x.email === p.email)).sort(byName).map(p => opt(p, le)).join("")}</optgroup></select>`;
-    h += `<tr><td>${d.k + 1}</td><td>${c("B" + d.r, "text")}</td><td${d.name && !d.addr ? " style='background:#FDE2E2'" : ""}>${c("C" + d.r, "sel", { list: M.addrNames })}</td><td>${leadCell}</td><td>${c("E" + d.r, "text")}</td>
+    const leadCell = !d.name || !ALL.length ? c("D" + d.r, "text") : `<select class="t${edits.has(SH.CD + "!D" + d.r) ? " chg" : ""}" data-s="${esc(SH.CD)}" data-r="D${d.r}" data-k="sel" data-find data-key="${esc(SH.CD + "!D" + d.r)}" aria-label="Người phụ trách ${esc(d.name)}" style="max-width:260px${le ? "" : ";background:#FDF3D8"}"><option value="">– Chọn người phụ trách –</option>${raw && !le ? `<option selected value="${esc(raw)}">${esc(raw)} (chưa khớp email, chọn lại)</option>` : ""}${ppl.length ? `<optgroup label="Người trong phiếu">${ppl.slice().sort(byName).map(p => opt(p, le)).join("")}</optgroup>` : ""}<optgroup label="Nhân viên khác">${ALL.filter(p => !ppl.some(x => x.email === p.email)).sort(byName).map(p => opt(p, le)).join("")}</optgroup></select>`;
+    h += `<tr><td>${d.k + 1}</td><td>${c("B" + d.r, "text")}</td><td${d.name && !d.addr ? " style='background:#FDE2E2'" : ""}>${c("C" + d.r, "sel", { list: M.addrNames, find: true })}</td><td>${leadCell}</td><td>${c("E" + d.r, "text")}</td>
       <td>${d.name ? ppl.length || "<span class='muted' title='Chưa ai có Phiếu VPP trùng tên phiếu này'>0</span>" : ""}</td>
       <td>${!d.name ? "" : sheetOk ? "<span class='tag t-ok'>✔</span>" : `<button class="ghost" data-act="mkSheet" data-d="${esc(d.name)}">Tạo sheet</button>`}</td></tr>`;
   });
@@ -1518,7 +1527,30 @@ ${sheets.map((s, i) => `<definedName name="_xlnm.Print_Area" localSheetId="${i}"
 }
 async function slipWorkbook(d, ncc, addrList) {
   const meta = addrList.map(addr => { const list = d.items.filter(it => it.ncc === ncc && it.q[addr] > 0), x = slipSheetXml(d, ncc, addr, list); return { nm: addr, xml: x.xml, last: x.last, lastCol: 8, n: list.length, total: x.total, addr }; });
-  return { blob: await xlsxFrom(meta), sheets: meta };
+  return { blob: await xlsxFrom([sumSheet(d, ncc, meta.filter(m => m.n).map(m => m.addr)), ...meta]), sheets: meta };
+}
+// sheet "Tổng" đầu mỗi file NCC: mỗi món 1 dòng, mỗi điểm giao 1 cột số lượng, cộng SL và thành tiền
+function sumSheet(d, ncc, addrs) {
+  const rows = {}, merges = [], put = (r, c, v, s) => { (rows[r] = rows[r] || []).push({ c, v, s }); };
+  const list = d.items.filter(it => it.ncc === ncc && addrs.some(a => it.q[a] > 0));
+  const nA = addrs.length, cSL = 5 + nA, cGia = cSL + 1, cTien = cSL + 2, lastCol = cTien;
+  put(1, 1, "TỔNG HỢP ĐƠN HÀNG – " + ncc, 1); merges.push(`A1:${colName(lastCol)}1`);
+  [["Nhà cung cấp:", ncc], ["Tháng:", d.month], ["Liên hệ NCC:", d.nccInfo[ncc] || ""]].forEach(([l, v], i) => {
+    const r = 3 + i; put(r, 2, l, 2); put(r, 3, v, 3); for (let c = 4; c <= lastCol; c++) put(r, c, null, 3); merges.push(`C${r}:${colName(lastCol)}${r}`); });
+  let total = 0; list.forEach(it => addrs.forEach(a => total += (it.q[a] || 0) * it.price));
+  put(7, 2, "Số món:", 2); put(7, 3, list.length, 3); put(7, 4, "Số điểm giao:", 2); put(7, 5, nA, 3);
+  put(7, cSL, "Tổng tiền (gồm VAT):", 2); put(7, cGia, total, 10); put(7, cTien, null, 10); merges.push(`${colName(cGia)}7:${colName(cTien)}7`);
+  ["STT", "Mã món", "Tên món", "ĐVT", ...addrs, "Tổng SL", "Đơn giá", "Thành tiền"].forEach((h, i) => put(9, i + 1, h, 5));
+  const colSum = addrs.map(() => 0);
+  list.forEach((it, k) => {
+    const r = 10 + k; let sl = 0;
+    put(r, 1, k + 1, 6); put(r, 2, it.code, 6); put(r, 3, it.name, 7); put(r, 4, it.unit, 6);
+    addrs.forEach((a, j) => { const q = it.q[a] || 0; sl += q; colSum[j] += q * it.price; put(r, 5 + j, q || null, 6); });
+    put(r, cSL, sl, 9); put(r, cGia, it.price || null, 8); put(r, cTien, sl * it.price, 8);
+  });
+  const tr = 10 + list.length;
+  put(tr, 3, "Thành tiền theo điểm giao", 11); addrs.forEach((_, j) => put(tr, 5 + j, colSum[j], 10)); put(tr, cTien, total, 10);
+  return { nm: "Tổng", xml: sheetXml({ widths: [6, 10, 40, 8, ...addrs.map(() => 13), 9, 12, 14], rows, merges, heights: { 1: 26, 9: 34 }, last: tr, lastCol, landscape: nA > 3 }), last: tr, lastCol };
 }
 // ---- phiếu đặt của 1 phòng (tải xuống) ----
 function deptBook(d) {
@@ -1944,6 +1976,63 @@ view.addEventListener("focusin", e => { if ((e.target.dataset.k === "int" || e.t
 // chữ gõ dở được giữ lại qua lần vẽ có thể không phát sự kiện change khi rời ô
 view.addEventListener("focusout", e => { const el = e.target; if (!drawing && el.dataset.s && el.tagName === "INPUT" && el.type === "text" && !el._done && el.value !== el.defaultValue) commitInput(el); });
 view.addEventListener("input", e => { if (e.target.dataset.s) e.target._done = false; });
+
+// ô chọn có tìm kiếm: bấm vào select[data-find] → hiện ô gõ để lọc (không phân biệt dấu)
+const findNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+let findSel = null;
+function findClose() { const b = $("findBox"); if (b) b.remove(); findSel = null; }
+function findOpen(sel) {
+  findClose(); findSel = sel;
+  const items = []; for (const ch of sel.children) {
+    if (ch.tagName === "OPTGROUP") { items.push({ g: ch.label }); for (const o of ch.children) items.push({ v: o.value, t: o.textContent }); }
+    else items.push({ v: ch.value, t: ch.textContent || "(trống)" });
+  }
+  const box = document.createElement("div"); box.id = "findBox";
+  box.innerHTML = `<input type="text" placeholder="Gõ tên, email để tìm…" aria-label="Tìm"><ul role="listbox"></ul>`;
+  document.body.appendChild(box);
+  const r = sel.getBoundingClientRect(), inp = box.firstChild, ul = box.lastChild;
+  box.style.left = Math.max(4, Math.min(r.left, innerWidth - 430)) + "px"; box.style.minWidth = Math.max(260, r.width) + "px";
+  const below = innerHeight - r.bottom;
+  if (below < 260 && r.top > below) { box.style.bottom = (innerHeight - r.top + 2) + "px"; } else box.style.top = (r.bottom + 2) + "px";
+  ul.style.maxHeight = Math.max(160, Math.min(340, (below < 260 && r.top > below ? r.top : below) - 70)) + "px";
+  let act = -1;
+  const draw = () => {
+    const q = findNorm(inp.value).trim().split(/\s+/).filter(Boolean);
+    let html = "", g = null, n = 0;
+    for (const it of items) {
+      if (it.g !== undefined) { g = it.g; continue; }
+      if (q.length && !q.every(w => findNorm(it.t).includes(w))) continue;
+      if (g !== null) { html += `<li class="g">${esc(g)}</li>`; g = null; }
+      html += `<li data-v="${esc(it.v)}" data-i="${n++}" class="${it.v === sel.value ? "sel" : ""}">${esc(it.t)}</li>`;
+    }
+    ul.innerHTML = html || `<div class="none">Không tìm thấy</div>`;
+    act = q.length && n ? 0 : -1; mark();
+  };
+  const opts = () => [...ul.querySelectorAll("li[data-v]")];
+  const mark = () => opts().forEach((li, i) => { li.classList.toggle("on", i === act); if (i === act) li.scrollIntoView({ block: "nearest" }); });
+  const pick = v => {
+    let s = sel; if (!s.isConnected) s = view.querySelector(`select[data-key="${CSS.escape(sel.dataset.key || "")}"]`) || s;
+    findClose();
+    if (s.value !== v) { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }
+    s.focus();
+  };
+  ul.addEventListener("mousedown", e => { e.preventDefault(); const li = e.target.closest("li[data-v]"); if (li) pick(li.dataset.v); });
+  inp.addEventListener("input", draw);
+  inp.addEventListener("keydown", e => {
+    const L = opts();
+    if (e.key === "ArrowDown") { act = Math.min(L.length - 1, act + 1); mark(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { act = Math.max(0, act - 1); mark(); e.preventDefault(); }
+    else if (e.key === "Enter") { if (L[act]) pick(L[act].dataset.v); e.preventDefault(); }
+    else if (e.key === "Escape" || e.key === "Tab") { const s = findSel; findClose(); if (s && e.key === "Escape") s.focus(); }
+  });
+  draw(); const cur = ul.querySelector("li.sel"); if (cur) cur.scrollIntoView({ block: "center" });
+  inp.focus();
+}
+view.addEventListener("mousedown", e => { const s = e.target.closest("select[data-find]"); if (!s || s.disabled) return; e.preventDefault(); findSel === s ? findClose() : findOpen(s); });
+view.addEventListener("keydown", e => { const s = e.target.closest && e.target.closest("select[data-find]"); if (s && !s.disabled && (e.key === "Enter" || e.key === " " || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); findOpen(s); } });
+document.addEventListener("mousedown", e => { if (findSel && !e.target.closest("#findBox") && !e.target.closest("select[data-find]")) findClose(); });
+addEventListener("resize", findClose);
+document.addEventListener("scroll", e => { if (findSel && !(e.target.closest && e.target.closest("#findBox"))) findClose(); }, true);
 view.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;

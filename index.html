@@ -728,7 +728,8 @@ function deptStatus(d) {
   const q = M.Q[d.name]; let n = 0; for (let i = 0; i < N_ITEM; i++) if (q[i * 12 + M.open - 1] > 0) n++;
   const xs = xList(d.name, M.open), x = xs.filter(xOk).length;
   if (M.bad[d.name] > 0) return { n, x, st: "⚠ Có ô nhập sai", cls: "t-w" };
-  if (xs.length > x) return { n, x, st: "⚠ Hàng ngoài danh mục ghi thiếu", cls: "t-w" };
+  // dòng HR đã xử lý xong (chuyển / thêm vào danh mục, huỷ) không tính là ghi thiếu
+  if (xs.some(z => !xGone(z) && !(z.name && N(z.qty) > 0))) return { n, x, st: "⚠ Hàng ngoài danh mục ghi thiếu", cls: "t-w" };
   if (n + x > 0) return { n, x, st: "✔ Đã điền", cls: "t-ok" };
   return zeroRefs(d.name).length ? { n, x, st: "✔ Không đặt", cls: "t-ok", none: true } : { n, x, st: "✖ Chưa điền", cls: "t-no" };
 }

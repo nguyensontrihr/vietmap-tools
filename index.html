@@ -229,7 +229,8 @@
 details.src{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:0 14px}details.src>summary{cursor:pointer;padding:14px 0;font-size:16px;list-style-position:inside}details.src[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}details.src>.card{box-shadow:none;border:0;padding-left:0;padding-right:0}
 .steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.steps .ghost{padding:10px 14px}
 .xsug{display:flex;flex-direction:column;gap:3px;max-width:420px}.xsug button{text-align:left;padding:4px 8px;font-size:13px}.xsug button.on{background:#DCFCE7;border-color:#16A34A}
-.xdone{margin-top:8px;padding:8px 10px;background:#F0FAF3;border:1px solid #C9EBD3;border-radius:8px;font-size:13px;line-height:1.7}
+.xsg{margin:2px 0 8px;padding:8px 10px;background:#FFF8E6;border:1px solid #F5D98B;border-radius:8px;font-size:13px}.xsgi{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #F0E2B6}.xsgi:last-of-type{border-bottom:0}
+  .xdone{margin-top:8px;padding:8px 10px;background:#F0FAF3;border:1px solid #C9EBD3;border-radius:8px;font-size:13px;line-height:1.7}
   .xnew{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:520px}.xnew input,.xnew select{min-width:0}tr.xno td{color:#888}tr.xno td b{text-decoration:line-through}
 </style>
 </head>
@@ -1078,9 +1079,31 @@ function xSection(s, ro) {
     const dis = ro || (!!x.st && !can("phieu")), f = (c, k, l, ph) => inp(s, c + x.r, k, { label: `Hàng ngoài danh mục, ${l}`, ph, disabled: dis });
     const miss = x.blank ? "" : !x.name ? "Thiếu tên hàng" : !(N(x.qty) > 0) ? "Thiếu số lượng" : "";
     h += `<div class="xr">${f("B", "text", "tên hàng", "Ví dụ: Kệ hồ sơ 3 tầng, màu đen")}${f("C", "text", "đơn vị tính", "Cái")}${f("D", "int", "số lượng", "SL")}${f("E", "text", "ghi chú", "Ghi chú, link mẫu")}
-      <span class="xa">${miss ? `<span class="tag t-w">${miss}</span>` : x.blank ? "" : xTag(x.st)}${xItem(x) ? ` → <b>${esc(xItem(x).name)}</b> <span class="muted">(đã cộng vào bảng trên)</span>` : ""}${XLE.includes(x.st) && x.buy ? ` <span class="muted">· ${esc(x.buy)}</span>` : ""}${x.reply ? ` ${esc(x.reply)}` : ""}</span>${x.blank || dis ? "<span></span>" : `<button class="ghost xd" data-act="xDel" data-r="${x.r}" aria-label="Xoá dòng ${esc(x.name)}">Xoá</button>`}</div>`;
+      <span class="xa">${miss ? `<span class="tag t-w">${miss}</span>` : x.blank ? "" : !x.st && xSugList(x.name).length && !xSkip(s, x.r, x.name) ? '<span class="tag t-w">Xem gợi ý bên dưới</span>' : xTag(x.st)}${xItem(x) ? ` → <b>${esc(xItem(x).name)}</b> <span class="muted">(đã cộng vào bảng trên)</span>` : ""}${XLE.includes(x.st) && x.buy ? ` <span class="muted">· ${esc(x.buy)}</span>` : ""}${x.reply ? ` ${esc(x.reply)}` : ""}</span>${x.blank || dis ? "<span></span>" : `<button class="ghost xd" data-act="xDel" data-r="${x.r}" aria-label="Xoá dòng ${esc(x.name)}">Xoá</button>`}</div>${!x.st && !ro ? `<div id="xsg-${x.r}">${xSugH(s, x.r, x.name, dis)}</div>` : ""}`;
   }
   return h + doneH + `</section>`;
+}
+// gợi ý món trong danh mục giống tên hàng ngoài danh mục người dùng gõ
+const xWords = t => fold(t).split(/[^a-z0-9]+/).filter(w => w.length > 1 && !["cai", "hop", "loai", "cua", "va", "cho", "mau"].includes(w));
+function xSugList(name) {
+  const ws = xWords(name); if (!ws.length) return [];
+  return M.items.filter(it => it.code && it.name && it.status !== "Ngưng").map(it => { const f = fold(it.name + " " + it.code), n = ws.filter(w => f.includes(w)).length; return { it, n, p: n / ws.length }; })
+    .filter(o => o.n && (o.p >= 0.5 || o.n >= 2)).sort((a, b) => b.p - a.p || b.n - a.n).slice(0, 5);
+}
+const xSkip = (s, r, name) => localStorage.getItem("vpp_xskip_" + s + "|" + r) === fold(name);
+function xSugH(s, r, name, dis) {
+  const l = xSugList(name); if (!l.length || xSkip(s, r, name)) return "";
+  return `<div class="xsg"><b>🔎 Có thể danh mục đã có món bạn cần</b> <span class="muted">– chọn món có sẵn để HR đặt nhanh hơn:</span>${l.map(({ it, p }) => `<div class="xsgi"><span><b>${esc(it.name)}</b> <span class="muted">${esc(it.code)} · ${esc(it.unit)}${it.price ? " · " + money(it.price) + "đ" : ""}${p >= 0.99 ? " · rất giống" : ""}</span></span><button class="ghost" data-act="xSug" data-r="${r}" data-i="${it.i}"${dis ? " disabled" : ""}>Đặt món này</button></div>`).join("")}
+    <div style="margin-top:4px"><button class="ghost" data-act="xSkip" data-r="${r}"${dis ? " disabled" : ""}>Không có món phù hợp – giữ ngoài danh mục</button></div></div>`;
+}
+async function xSugPick(r, i) {
+  const s = UI.dept, x = xList(s, M.open).find(z => z.r === r), it = M.items[i]; if (!x || !it) return;
+  const q = N(x.qty) > 0 ? N(x.qty) : 1, row = DP0 + it.i;
+  if (!await ask(`Đặt ${q} ${it.unit || ""} “${it.name}” (${it.code}) trong danh mục thay cho “${x.name}”?\nDòng ngoài danh mục này sẽ được xoá.`)) return;
+  for (const c of "BCDE") { badVals.delete(s + "!" + c + r); setEdit(s, c + r, null, true); }
+  say("ok", `Đã đặt ${q} ${it.unit || ""} ${it.name} trong danh mục.`);
+  if (isOm(s)) { const mine = ORD.find(o => o.r === row && o.email === me.email); await ordSet(row, me.email, (mine ? mine.qty : 0) + q, it.name); }
+  else { const ref = MCOL(M.open) + row; setEdit(s, ref, N(V(s, ref)) + q); rebuild(); render(); }
 }
 const xTag = st => `<span class="tag ${st === XMV || st === XAD || XLE.includes(st) ? "t-ok" : XNO.includes(st) ? "t-no" : "t-w"}">${esc(st === "Đã đặt" ? "Đặt lẻ" : st === "Không đặt được" ? "Huỷ" : st || "Chờ HR xử lý")}</span>`;
 
@@ -2414,6 +2437,8 @@ view.addEventListener("change", e => {
 const tipPos = w => { const b = w && w.querySelector(".tipb"); if (!b) return; const r = w.getBoundingClientRect(); b.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; b.style.top = (r.bottom + 6 + 200 > innerHeight ? Math.max(8, r.top - 6 - Math.min(200, b.childElementCount * 10 + 16)) : r.bottom + 6) + "px"; };
 view.addEventListener("mouseover", e => { const w = e.target.closest && e.target.closest(".tipw"); if (w) tipPos(w); });
 view.addEventListener("focusin", e => { if (e.target.classList && e.target.classList.contains("tipw")) tipPos(e.target); });
+view.addEventListener("input", e => { const el = e.target, m = el.dataset && el.dataset.s === UI.dept && /^B(\d+)$/.exec(el.dataset.r || "");
+  if (m && +m[1] >= xRow(M.open, 0) && +m[1] < xRow(M.open, XN)) { let box = $("xsg-" + m[1]); if (!box) { box = document.createElement("div"); box.id = "xsg-" + m[1]; el.closest(".xr").after(box); } box.innerHTML = xSugH(UI.dept, +m[1], el.value, false); } });
 view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "thq") { UI.thQ = e.target.value; render(); return; }
   if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
   if (u === "xQ") { UI.xQ[e.target.dataset.x] = e.target.value; render(); return; }
@@ -2571,6 +2596,8 @@ view.addEventListener("click", async e => {
     const el = document.querySelector(`[data-key="${CSS.escape(s + "!" + (nm ? "D" : "B") + r)}"]`);
     if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
   }
+  else if (a === "xSug") xSugPick(+b.dataset.r, +b.dataset.i);
+  else if (a === "xSkip") { const x = xList(UI.dept, M.open).find(z => z.r === +b.dataset.r); if (x) localStorage.setItem("vpp_xskip_" + UI.dept + "|" + x.r, fold(x.name)); render(); }
   else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
   else if (a === "printAll") printAllSlips();

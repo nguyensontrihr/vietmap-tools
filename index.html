@@ -56,6 +56,16 @@
   th { background:var(--blue2); color:#fff; font-weight:600; }
   .wrap th { position:sticky; top:0; z-index:2; }
   th.cur { background:#B45309; }
+  th.thf { padding:0; }
+  .thb { all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:4px; width:100%; min-height:28px; padding:4px 6px; cursor:pointer; font-weight:600; color:#fff; }
+  th.l .thb { justify-content:flex-start; } .thb:hover { background:rgba(255,255,255,.12); } .thb:focus-visible { outline:2px solid #FBBF24; outline-offset:-2px; }
+  .thb .thi { font-size:10px; opacity:.8; padding-left:6px; margin-left:auto; } th.thf:not(.l) .thb .thi { margin-left:2px; }
+  th.thf.on { background:#0B3B75; } th.thf.on .thi { color:#FBBF24; opacity:1; font-size:11px; }
+  .thpop { position:fixed; z-index:60; width:290px; background:#fff; color:#1F2937; border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.2); padding:8px; font-size:13px; text-align:left; }
+  .thpop .ts { display:block; width:100%; text-align:left; background:none; border:0; padding:6px 8px; border-radius:6px; color:inherit; cursor:pointer; font:inherit; }
+  .thpop .ts:hover { background:#EEF4FC; } .thpop .ts.on { font-weight:700; color:var(--blue); }
+  .thl { max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px; margin:6px 0; }
+  .thl label { display:flex; gap:6px; align-items:center; padding:3px 4px; cursor:pointer; border-radius:4px; } .thl label:hover { background:#F5F8FC; }
   td.l, th.l { text-align:left; }
   td.r { text-align:right; font-variant-numeric:tabular-nums; }
   td.cur { background:#FFFBEA; }
@@ -810,6 +820,7 @@ function render() {
   lastTab = UI.tab;
   drawing = true;
   $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
+  requestAnimationFrame(thPlace);
   drawing = false;
   window.scrollTo(0, sy);
   [...$("view").querySelectorAll(".wrap")].forEach((w, i) => { if (scr[i]) { w.scrollTop = scr[i][0]; w.scrollLeft = scr[i][1]; } });
@@ -1456,7 +1467,56 @@ function vYear() {
 const SF = k => (UI.sf[k] = UI.sf[k] || { q: "", f: {} });
 const BLANK = "(trống)";
 const uniq = a => [...new Set(a.map(v => T(v) || BLANK))].sort((x, y) => x === BLANK ? 1 : y === BLANK ? -1 : x.localeCompare(y, "vi"));
-const fm = (k, f, v) => { const x = SF(k).f[f]; return !x || (x === BLANK ? !T(v) : T(v) === x); };
+const fm = (k, f, v) => { const x = SF(k).f[f]; if (Array.isArray(x)) return x.includes(T(v) || BLANK); return !x || (x === BLANK ? !T(v) : T(v) === x); };
+// Lọc + sắp xếp ở tiêu đề cột kiểu Excel. cols: [cột, nhãn, lấy giá trị lọc, (lấy giá trị sắp xếp)]
+const hfPass = (k, cols, r, skip) => cols.every(c => c[0] === skip || fm(k, c[0], c[2](r)));
+const vCmp = (x, y) => typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "vi", { numeric: true });
+function hfSort(k, cols, rows) {
+  const so = SF(k).s, c = so && cols.find(c => c[0] === so.f); if (!c) return rows;
+  const g = c[3] || c[2];
+  return rows.slice().sort((a, b) => { const x = g(a), y = g(b), ex = x == null || T(x) === "", ey = y == null || T(y) === ""; return ex !== ey ? (ex ? 1 : -1) : ex ? 0 : vCmp(x, y) * so.d; });
+}
+function thF(k, f, lb, cls) {
+  const st = SF(k), on = !!st.f[f], so = st.s && st.s.f === f ? st.s.d : 0, op = !!(UI.thPop && UI.thPop.k === k && UI.thPop.f === f);
+  return `<th class="thf${cls ? " " + cls : ""}${on ? " on" : ""}"><button type="button" class="thb" data-act="thOpen" data-k="${k}" data-f="${f}" aria-haspopup="dialog" aria-expanded="${op}" title="Bấm để lọc / sắp xếp theo ${esc(lb)}">${esc(lb)}<span class="thi">${so > 0 ? "↑" : so < 0 ? "↓" : ""}${on ? "▼" : "▾"}</span></button></th>`;
+}
+function thPopH(k, cols, rows) {
+  const p = UI.thPop; if (!p || p.k !== k) return ""; const c = cols.find(c => c[0] === p.f); if (!c) return "";
+  const cnt = {}; rows.filter(r => hfPass(k, cols, r, p.f)).forEach(r => { const v = T(c[2](r)) || BLANK; cnt[v] = (cnt[v] || 0) + 1; });
+  const cur = SF(k).f[p.f]; (Array.isArray(cur) ? cur : cur ? [cur] : []).forEach(v => { if (!(v in cnt)) cnt[v] = 0; });
+  const vals = Object.keys(cnt).sort((x, y) => x === BLANK ? 1 : y === BLANK ? -1 : vCmp(x, y));
+  if (!UI.thSel) UI.thSel = new Set(Array.isArray(cur) ? cur : cur ? [cur] : vals);
+  const q = fold(UI.thQ || ""), vis = vals.filter(v => !q || fold(v).includes(q)), all = vis.length > 0 && vis.every(v => UI.thSel.has(v));
+  UI.thVals = vals; UI.thVis = vis;
+  const so = SF(k).s && SF(k).s.f === p.f ? SF(k).s.d : 0, MX = 500;
+  return `<div class="thpop" id="thPop" role="dialog" aria-label="Lọc và sắp xếp cột ${esc(c[1])}">
+    <button type="button" class="ts${so > 0 ? " on" : ""}" data-act="thSort" data-d="1">↑ Sắp xếp A → Z (nhỏ → lớn)</button>
+    <button type="button" class="ts${so < 0 ? " on" : ""}" data-act="thSort" data-d="-1">↓ Sắp xếp Z → A (lớn → nhỏ)</button>
+    ${so ? '<button type="button" class="ts" data-act="thSort" data-d="0">✕ Bỏ sắp xếp</button>' : ""}
+    <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+    <input type="text" class="t" style="width:100%" data-ui="thq" data-key="thq" placeholder="Tìm trong cột ${esc(c[1])}…" value="${esc(UI.thQ || "")}" aria-label="Tìm giá trị">
+    <div class="thl"><label><input type="checkbox" data-ui="thAll" data-key="thAll"${all ? " checked" : ""}> <b>(Chọn tất cả${q ? " kết quả tìm" : ""})</b></label>
+    ${vis.slice(0, MX).map((v, i) => `<label><input type="checkbox" data-ui="thv" data-i="${i}" data-key="thv-${i}"${UI.thSel.has(v) ? " checked" : ""}> <span class="grow">${esc(v)}</span><span class="muted">${cnt[v]}</span></label>`).join("")}
+    ${vis.length > MX ? `<div class="muted" style="padding:4px">… còn ${vis.length - MX} giá trị, gõ để tìm</div>` : ""}${!vis.length ? '<div class="muted" style="padding:4px">Không có giá trị khớp</div>' : ""}</div>
+    <div class="row" style="gap:6px"><button type="button" class="ghost" data-act="thClr"${SF(k).f[p.f] ? "" : " disabled"}>Xoá lọc cột</button><div class="grow"></div><button type="button" class="ghost" data-act="thX">Huỷ</button><button type="button" class="primary" data-act="thOk">OK</button></div></div>`;
+}
+function thPlace() {
+  const p = $("thPop"); if (!p || !UI.thPop) return;
+  const b = view.querySelector(`[data-act="thOpen"][data-k="${UI.thPop.k}"][data-f="${UI.thPop.f}"]`); if (!b) return;
+  const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  p.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, innerHeight - h - 8) : r.bottom + 4) + "px";
+  if (UI.thFocus) { UI.thFocus = false; const i = p.querySelector('input[data-ui="thq"]'); if (i) i.focus(); }
+}
+const thClose = () => { UI.thPop = null; UI.thSel = null; UI.thQ = ""; };
+function thOk() {
+  const p = UI.thPop; if (!p) return; const st = SF(p.k), q = T(UI.thQ);
+  const sel = q ? UI.thVis.filter(v => UI.thSel.has(v)) : UI.thVals.filter(v => UI.thSel.has(v));
+  if (!sel.length) { say("err", "Chọn ít nhất 1 giá trị (hoặc bấm “Xoá lọc cột”)."); return; }
+  if (!q && sel.length === UI.thVals.length) delete st.f[p.f]; else st.f[p.f] = sel;
+  if (p.k === "nv") UI.nvMore = false;
+  thClose(); render();
+}
 const sfOn = k => !!SF(k).q.trim() || Object.values(SF(k).f).some(Boolean);
 const sfQ = (k, ph) => `<input type="text" class="t" style="width:260px" data-ui="sfq" data-k="${k}" data-key="sfq-${k}" placeholder="${esc(ph)}" value="${esc(SF(k).q)}" aria-label="Tìm trong danh sách">`;
 function fBar(k, qHtml, fields, n, tot, on) {
@@ -1474,7 +1534,7 @@ function srcCount(k) {
 }
 function srcStaff() {
   const q = fold(UI.nvQ.trim()), ok = can("nhanvien"), ph = M.depts.filter(d => d.name).map(d => d.name);
-  const NVC = [["bu", "BU"], ["phong_ban", "Phòng ban"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "VP làm việc"], ["phieu_vpp", "Phiếu VPP"]];
+  const NVC = [["msnv", "MSNV"], ["ho_ten", "Họ tên"], ["email", "Email"], ["bu", "BU"], ["phong_ban", "Phòng ban"], ["van_phong", "Văn phòng"], ["vp_lam_viec", "Văn phòng làm việc"], ["phieu_vpp", "Phiếu VPP"]];
   // Tài khoản đăng nhập của từng nhân viên (chỉ người có chức năng "Tài khoản & yêu cầu")
   const ta = can("taikhoan"), accOk = ta && accList && !accList.err;
   if (ta && !accList && !srcStaff.ld) { srcStaff.ld = 1; getAcc().then(x => { accList = x; srcStaff.ld = 0; render(); }); }
@@ -1488,17 +1548,19 @@ function srcStaff() {
     const lk = m.email === me.email || accLocked(m);
     return `<span class="tag ${m.st && !m.st.default_pw ? "t-ok" : "t-w"}" title="Đăng nhập gần nhất: ${esc(m.st ? ago(m.st.last_sign_in_at) : "–")}">${esc(st)}</span>${lk ? "" : ` <button class="ghost" data-act="accReset" data-e="${esc(m.email)}"${m.st && m.st.default_pw ? ' disabled title="Đang là mật khẩu mặc định"' : ""}>Đặt lại mật khẩu</button>`}`;
   };
-  const l = ALL.filter(p => (!q || fold([p.ho_ten, p.email, p.msnv, p.bu, p.phong_ban, p.van_phong, p.phieu_vpp, p.vp_lam_viec].join(" ")).includes(q) || (q === "chua co phieu" && !T(p.phieu_vpp))) && NVC.every(([f]) => fm("nv", f, pv(p, f))))
+  const NC = NVC.map(([f, lb]) => [f, lb, p => pv(p, f)]);
+  let l = ALL.filter(p => (!q || fold([p.ho_ten, p.email, p.msnv, p.bu, p.phong_ban, p.van_phong, p.phieu_vpp, p.vp_lam_viec].join(" ")).includes(q) || (q === "chua co phieu" && !T(p.phieu_vpp))) && hfPass("nv", NC, p))
     .sort((a, b) => T(a.phieu_vpp).localeCompare(T(b.phieu_vpp), "vi") || a.ho_ten.localeCompare(b.ho_ten, "vi"));
+  l = hfSort("nv", NC, l);
   const n = UI.nvMore ? l.length : Math.min(l.length, 60);
   const sel = (p, k, list) => ok ? `<select class="t" style="width:auto;max-width:230px" data-nvset="${k}" data-id="${p.id}" aria-label="${esc(p.ho_ten)}"><option value="">–</option>${list.map(v => `<option${v === T(p[k]) ? " selected" : ""}>${esc(v)}</option>`).join("")}${T(p[k]) && !list.includes(T(p[k])) ? `<option selected>${esc(p[k])}</option>` : ""}</select>` : esc(p[k] || "");
-  return (ok ? vImp("nv") : "") + `<div class="card">${fBar("nv", `<input type="text" class="t" style="width:300px" data-ui="nvQ" data-key="ui-nvQ" placeholder="Tìm tên, email, MSNV, phòng, phiếu… (gõ “chưa có phiếu”)" value="${esc(UI.nvQ)}">`, NVC.map(([f, lb]) => [f, lb, uniq(ALL.map(p => pv(p, f)))]), l.length, ALL.length + " người", !!UI.nvQ.trim() || Object.values(SF("nv").f).some(Boolean))}
+  return (ok ? vImp("nv") : "") + `<div class="card">${fBar("nv", `<input type="text" class="t" style="width:300px" data-ui="nvQ" data-key="ui-nvQ" placeholder="Tìm tên, email, MSNV, phòng, phiếu… (gõ “chưa có phiếu”)" value="${esc(UI.nvQ)}"><span class="muted">💡 Bấm tiêu đề cột để lọc / sắp xếp</span>`, [], l.length, ALL.length + " người", !!UI.nvQ.trim() || Object.values(SF("nv").f).some(Boolean))}
     ${ta && reqs.length ? `<div class="warnbox row">🔔 Có ${reqs.length} yêu cầu chờ xử lý: ${reqText()} <button class="ghost" data-act="goReq">Xem và xử lý</button></div>` : ""}
     ${ta ? `<p class="sub" style="margin:6px 0 0"><b>Tài khoản:</b> ai chưa có thì bấm <b>Tạo tài khoản</b>; ai quên mật khẩu thì bấm <b>Đặt lại mật khẩu</b> (về mật khẩu mặc định), rồi báo người đó đăng nhập và tự đổi. Yêu cầu “quên mật khẩu” người dùng gửi từ trang đăng nhập hiện ở chuông 🔔 và ở dòng vàng phía trên.</p>` : ""}
     <p class="sub" style="margin:6px 0 8px">Chọn Văn phòng làm việc / Phiếu VPP là lưu ngay. Sửa các cột khác: nhập file Excel ở trên hoặc sửa ở tab “Danh sách nhân viên” trên Google Sheet.</p>
-    <div class="wrap"><table><tr><th>STT</th><th>MSNV</th><th class="l">Họ tên</th><th class="l">Email</th><th class="l">BU</th><th class="l">Phòng ban</th><th class="l">Văn phòng</th><th class="l">Văn phòng làm việc</th><th class="l">Phiếu VPP</th>${accOk ? '<th class="l">Tài khoản</th>' : ""}</tr>
+    <div class="wrap"><table><tr><th>STT</th>${NVC.map(([f, lb]) => thF("nv", f, lb, f === "msnv" ? "" : "l")).join("")}</tr>
     ${l.slice(0, n).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.msnv || "")}</td><td class="l">${esc(p.ho_ten)}</td><td class="l">${esc(p.email)}</td><td class="l">${esc(p.bu || "")}</td><td class="l">${esc(p.phong_ban || "")}</td><td class="l">${esc(p.van_phong || "")}</td><td class="l"${T(p.vp_lam_viec) && addrIdx(p.vp_lam_viec) >= 0 ? "" : " style='background:#FDE2E2'"}>${sel(p, "vp_lam_viec", M.addrNames)}</td><td class="l"${T(p.phieu_vpp) ? "" : " style='background:#FDE2E2'"}>${sel(p, "phieu_vpp", ph)}</td>${accOk ? `<td class="l acb">${accCell(p)}</td>` : ""}</tr>`).join("")}</table></div>
-    ${l.length > n ? `<button class="ghost" data-act="nvMore" style="margin-top:8px">Hiện hết ${l.length} người</button>` : ""}</div>`;
+    ${l.length > n ? `<button class="ghost" data-act="nvMore" style="margin-top:8px">Hiện hết ${l.length} người</button>` : ""}</div>` + thPopH("nv", NC, ALL);
 }
 function vSrc() {
   const parts = {}; if (can("caidat")) setLists().split(/<!--S:(\w+)-->/).forEach((x, i, a) => { if (i % 2) parts[x] = a[i + 1].replace(/<h3[^>]*>[\s\S]*?<\/h3>/, ""); });
@@ -1513,21 +1575,29 @@ function vCat() {
   const last = Math.min(N_ITEM - 1, used + UI.catExtra);
   const codes = {}, names = {}; M.items.forEach(it => { if (it.code) codes[it.code] = (codes[it.code] || 0) + 1; if (it.name) names[it.name] = (names[it.name] || 0) + 1; });
   const q = fold(UI.catQ.trim());
-  const ghi = it => /XEM LẠI/i.test(it.note) ? "Giá cần xem lại" : /XÁC NHẬN NCC/i.test(it.note) ? "Cần xác nhận NCC" : T(it.note) ? "Có ghi chú khác" : BLANK;
-  const CF = [["group", "Nhóm", it => it.group], ["unit", "ĐVT", it => it.unit], ["ncc", "Nhà cung cấp", it => it.ncc], ["status", "Trạng thái", it => it.status], ["gia", "Giá", it => it.price ? "Có giá" : "Chưa có giá"], ["ghi", "Ghi chú", ghi]];
+  const ghi = it => /XEM LẠI/i.test(it.note) ? "Giá cần xem lại" : /XÁC NHẬN NCC/i.test(it.note) ? "Cần xác nhận NCC" : T(it.note) ? "Có ghi chú khác" : "";
+  const CC = [["code", "Mã món", it => it.code], ["group", "Nhóm", it => it.group], ["name", "Tên món", it => it.name], ["unit", "ĐVT", it => it.unit],
+    ["price", "Đơn giá (gồm VAT)", it => it.price ? it.price.toLocaleString("vi-VN") : "", it => it.price || null], ["ncc", "Nhà cung cấp", it => it.ncc], ["status", "Trạng thái", it => it.status], ["ghi", "Ghi chú", ghi, it => it.note]];
   const real = M.items.filter(it => it.code || it.name), on = !!q || Object.values(SF("cat").f).some(Boolean);
-  const pass = it => CF.every(([f, , g]) => fm("cat", f, g(it)));
+  const pass = it => hfPass("cat", CC, it);
   const n = M.items.filter(it => it.code).length, noPrice = M.items.filter(it => it.code && !it.price).length, xl = M.items.filter(it => /XEM LẠI/i.test(it.note)).length, xn = M.items.filter(it => /XÁC NHẬN NCC/i.test(it.note)).length;
   let h = vImp("dm") + `<div class="card"><div class="row"><h2 style="margin:0">Danh mục món</h2><div class="grow"></div>
     <input type="text" class="t" style="width:280px" data-ui="catQ" data-key="ui-catQ" placeholder="Tìm tên / mã / NCC / ghi chú…" value="${esc(UI.catQ)}">
     <button class="primary" data-act="catAdd" ${last >= N_ITEM - 1 ? "disabled" : ""}>+ Thêm món</button></div>
     <p class="sub" style="margin:6px 0 0">Thêm món mới ở cuối bảng. Không xoá dòng – món không dùng nữa chọn “Ngưng”. Giá là giá ĐÃ GỒM VAT. ${n} món · ${noPrice} món chưa có giá · ${xl} giá cần xem lại · ${xn} món cần xác nhận NCC.</p>
-    ${fBar("cat", "", CF.map(([f, lb, g]) => [f, lb, uniq(real.map(g))]), real.filter(it => (!q || fold(it.code + " " + it.name + " " + it.ncc + " " + it.note).includes(q)) && pass(it)).length, real.length + " món", on)}</div>
-    <div class="wrap"><table><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l">Tên món</th><th>ĐVT</th><th>Đơn giá (gồm VAT)</th><th class="l">Nhà cung cấp</th><th>Trạng thái</th><th class="l">Ghi chú</th></tr>`;
+    <p class="sub" style="margin:4px 0 0">💡 Bấm vào <b>tiêu đề cột</b> để lọc / sắp xếp như Excel.</p>
+    ${fBar("cat", "", [], real.filter(it => (!q || fold(it.code + " " + it.name + " " + it.ncc + " " + it.note).includes(q)) && pass(it)).length, real.length + " món", on)}</div>
+    <div class="wrap"><table><tr><th>STT</th>${CC.map(([f, lb]) => thF("cat", f, lb, ["group", "name", "ncc", "ghi"].includes(f) ? "l" : "")).join("")}</tr>`;
+  let idx = [];
   for (let i = 0; i <= last; i++) {
-    const it = M.items[i], r = DM0 + i;
+    const it = M.items[i];
     if (q && !fold(it.code + " " + it.name + " " + it.ncc + " " + it.note).includes(q)) continue;
     if (on && ((!it.code && !it.name) || !pass(it))) continue;
+    idx.push(i);
+  }
+  if (SF("cat").s) { const has = i => M.items[i].code || M.items[i].name; idx = hfSort("cat", CC, idx.filter(has).map(i => M.items[i])).map(it => it.i).concat(idx.filter(i => !has(i))); }
+  for (const i of idx) {
+    const it = M.items[i], r = DM0 + i;
     const dupC = it.code && codes[it.code] > 1, dupN = it.name && names[it.name] > 1;
     h += `<tr class="${it.status === "Ngưng" ? "stop" : ""}"><td>${it.code ? i + 1 : ""}</td>
       <td${dupC ? " style='background:#FDE2E2'" : ""}>${inp(SH.DM, "B" + r, "text", { w: "80px" })}</td><td>${inp(SH.DM, "C" + r, "text")}</td>
@@ -1535,7 +1605,7 @@ function vCat() {
       <td>${inp(SH.DM, "F" + r, "num", { w: "90px" })}</td><td${/XÁC NHẬN NCC/i.test(it.note) ? " style='background:#FFE699'" : ""}>${inp(SH.DM, "G" + r, "sel", { list: M.nccNames })}</td>
       <td>${inp(SH.DM, "H" + r, "sel", { list: ["Đang dùng", "Ngưng"] })}</td><td${/XEM LẠI/i.test(it.note) ? " style='background:#FCE4D6'" : ""}>${inp(SH.DM, "I" + r, "text", { w: "100%" })}</td></tr>`;
   }
-  return h + `</table></div>`;
+  return h + `</table></div>` + thPopH("cat", CC, real);
 }
 
 function vSet() {
@@ -2104,6 +2174,9 @@ $("bellBtn").onclick = () => { acctMenu(false); notiPop(true); };
 $("pw").onclick = () => { acctMenu(false); newPassword("Đổi mật khẩu"); };
 function acctMenu(open) { const m = $("acctMenu"); m.hidden = !open; $("avaBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open) $("modeBtn").classList.contains("hide") ? $("pw").focus() : $("modeBtn").focus(); }
 $("avaBtn").onclick = e => { e.stopPropagation(); acctMenu($("acctMenu").hidden); };
+document.addEventListener("click", e => { if (UI.thPop && e.target.isConnected && !e.target.closest("#thPop") && !e.target.closest('[data-act="thOpen"]')) { thClose(); render(); } });
+document.addEventListener("keydown", e => { if (!UI.thPop) return; if (e.key === "Escape") { const k = UI.thPop; thClose(); render(); const b = view.querySelector(`[data-act="thOpen"][data-k="${k.k}"][data-f="${k.f}"]`); if (b) b.focus(); } else if (e.key === "Enter" && e.target.dataset && e.target.dataset.ui === "thq") { e.preventDefault(); thOk(); } });
+addEventListener("resize", () => thPlace()); addEventListener("scroll", () => thPlace(), true);
 document.addEventListener("click", e => { if (!$("acctMenu").hidden && !$("acct").contains(e.target)) acctMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("acctMenu").hidden) { acctMenu(false); $("avaBtn").focus(); } });
 $("modeBtn").onclick = async () => {
@@ -2321,6 +2394,8 @@ view.addEventListener("change", e => {
   else if (u === "only" || u === "months12" || u === "monthOnly" || u === "yearOnly") UI[u] = el.checked;
   else if (u === "grp" || u === "poNcc" || u === "va" || u === "phWho" || u === "phBy") UI[u] = el.value;
   else if (u === "phMo") { UI.phMo = +el.value; UI.phWho = ""; }
+  else if (u === "thv") { const v = UI.thVis[+el.dataset.i]; if (el.checked) UI.thSel.add(v); else UI.thSel.delete(v); }
+  else if (u === "thAll") { UI.thVis.forEach(v => el.checked ? UI.thSel.add(v) : UI.thSel.delete(v)); }
   else if (u === "sff") { SF(el.dataset.k).f[el.dataset.f] = el.value; if (el.dataset.k === "nv") UI.nvMore = false; }
   else if (u === "repYr") { REP.yr = +el.value; REP.data = null; render(); loadRep().then(render); return; }
   else if (u === "chotM") { UI.chotM = +el.value; return; }
@@ -2335,7 +2410,8 @@ view.addEventListener("change", e => {
 const tipPos = w => { const b = w && w.querySelector(".tipb"); if (!b) return; const r = w.getBoundingClientRect(); b.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; b.style.top = (r.bottom + 6 + 200 > innerHeight ? Math.max(8, r.top - 6 - Math.min(200, b.childElementCount * 10 + 16)) : r.bottom + 6) + "px"; };
 view.addEventListener("mouseover", e => { const w = e.target.closest && e.target.closest(".tipw"); if (w) tipPos(w); });
 view.addEventListener("focusin", e => { if (e.target.classList && e.target.classList.contains("tipw")) tipPos(e.target); });
-view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
+view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "thq") { UI.thQ = e.target.value; render(); return; }
+  if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
   if (u === "xQ") { UI.xQ[e.target.dataset.x] = e.target.value; render(); return; }
   if (u === "xNew") { (UI.xNew[e.target.dataset.x] = UI.xNew[e.target.dataset.x] || {})[e.target.dataset.f] = e.target.value; return; }
   if (u === "q" || u === "catQ" || u === "nvQ" || u === "phQ") { UI[u] = e.target.value; render(); } });
@@ -2506,6 +2582,11 @@ view.addEventListener("click", async e => {
   else if (a === "phOn" || a === "phOff") { UI.ph = a === "phOn"; if (UI.ph) { UI.phMo = M.open; UI.phWho = ""; UI.phQ = ""; PH.k = ""; } render(); window.scrollTo(0, 0); }
   else if (a === "phPrint") { document.body.classList.add("phprint"); window.print(); setTimeout(() => document.body.classList.remove("phprint"), 500); }
   else if (a === "whoEdit") { UI.whoEdit = !UI.whoEdit; render(); }
+  else if (a === "thOpen") { const same = UI.thPop && UI.thPop.k === b.dataset.k && UI.thPop.f === b.dataset.f; thClose(); if (!same) { UI.thPop = { k: b.dataset.k, f: b.dataset.f }; UI.thFocus = true; } render(); }
+  else if (a === "thSort") { const p = UI.thPop, d = +b.dataset.d; if (p) SF(p.k).s = d ? { f: p.f, d } : null; thClose(); render(); }
+  else if (a === "thOk") thOk();
+  else if (a === "thClr") { const p = UI.thPop; if (p) delete SF(p.k).f[p.f]; thClose(); render(); }
+  else if (a === "thX") { thClose(); render(); }
   else if (a === "sfClr") { const k = b.dataset.k; UI.sf[k] = { q: "", f: {} }; if (k === "cat") UI.catQ = ""; if (k === "nv") UI.nvQ = ""; render(); }
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; UI.sf.cat = { q: "", f: {} }; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {

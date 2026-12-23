@@ -229,7 +229,8 @@
 details.src{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:0 14px}details.src>summary{cursor:pointer;padding:14px 0;font-size:16px;list-style-position:inside}details.src[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}details.src>.card{box-shadow:none;border:0;padding-left:0;padding-right:0}
 .steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.steps .ghost{padding:10px 14px}
 .xsug{display:flex;flex-direction:column;gap:3px;max-width:420px}.xsug button{text-align:left;padding:4px 8px;font-size:13px}.xsug button.on{background:#DCFCE7;border-color:#16A34A}
-.xnew{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:520px}.xnew input,.xnew select{min-width:0}tr.xno td{color:#888}tr.xno td b{text-decoration:line-through}
+.xdone{margin-top:8px;padding:8px 10px;background:#F0FAF3;border:1px solid #C9EBD3;border-radius:8px;font-size:13px;line-height:1.7}
+  .xnew{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:520px}.xnew input,.xnew select{min-width:0}tr.xno td{color:#888}tr.xno td b{text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -1065,10 +1066,13 @@ function vHome() {
 }
 
 function xSection(s, ro) {
-  const list = xList(s, M.open), used = new Set(list.map(x => x.k)); let free = 0; while (used.has(free)) free++;
+  const all = xList(s, M.open), used = new Set(all.map(x => x.k)); let free = 0; while (used.has(free)) free++;
+  // dòng HR đã xử lý xong (đã chuyển / thêm vào danh mục, đặt lẻ, huỷ) chỉ hiện 1 dòng tóm tắt, không còn là ô nhập
+  const done = all.filter(x => xGone(x) || XLE.includes(x.st)), list = all.filter(x => !done.includes(x));
   if (!ro && free < XN) list.push({ k: free, r: xRow(M.open, free), blank: true });
+  const doneH = done.length ? `<div class="xdone"><b>Đã xử lý (${done.length})</b>${done.map(x => { const it = xItem(x); return `<div>✓ ${esc(x.name)} <span class="muted">× ${N(x.qty)} ${esc(x.unit || "")}</span> ${xTag(x.st)}${it ? ` → <b>${esc(it.code)} · ${esc(it.name)}</b> <span class="muted">(đã cộng vào bảng trên)</span>` : ""}${XLE.includes(x.st) && x.buy ? ` <span class="muted">· nơi mua: ${esc(x.buy)}</span>` : ""}${XNO.includes(x.st) && x.reply ? ` <span class="muted">· ${esc(x.reply)}</span>` : ""}</div>`; }).join("")}</div>` : "";
   let h = `<section class="xs" id="xs"><h3>Hàng ngoài danh mục</h3><p class="sub">Cần món không có trong bảng trên thì ghi ở đây, HR sẽ tìm mua và trả lời ngay tại dòng đó.</p>`;
-  if (!list.length) return h + `<p class="muted">Không có.</p></section>`;
+  if (!list.length) return h + (doneH || `<p class="muted">Không có.</p>`) + `</section>`;
   h += `<div class="xr xh"><span>Tên hàng, quy cách</span><span>ĐVT</span><span>Số lượng</span><span>Ghi chú hoặc link mẫu</span><span>HR trả lời</span><span></span></div>`;
   for (const x of list) {
     const dis = ro || (!!x.st && !can("phieu")), f = (c, k, l, ph) => inp(s, c + x.r, k, { label: `Hàng ngoài danh mục, ${l}`, ph, disabled: dis });
@@ -1076,7 +1080,7 @@ function xSection(s, ro) {
     h += `<div class="xr">${f("B", "text", "tên hàng", "Ví dụ: Kệ hồ sơ 3 tầng, màu đen")}${f("C", "text", "đơn vị tính", "Cái")}${f("D", "int", "số lượng", "SL")}${f("E", "text", "ghi chú", "Ghi chú, link mẫu")}
       <span class="xa">${miss ? `<span class="tag t-w">${miss}</span>` : x.blank ? "" : xTag(x.st)}${xItem(x) ? ` → <b>${esc(xItem(x).name)}</b> <span class="muted">(đã cộng vào bảng trên)</span>` : ""}${XLE.includes(x.st) && x.buy ? ` <span class="muted">· ${esc(x.buy)}</span>` : ""}${x.reply ? ` ${esc(x.reply)}` : ""}</span>${x.blank || dis ? "<span></span>" : `<button class="ghost xd" data-act="xDel" data-r="${x.r}" aria-label="Xoá dòng ${esc(x.name)}">Xoá</button>`}</div>`;
   }
-  return h + `</section>`;
+  return h + doneH + `</section>`;
 }
 const xTag = st => `<span class="tag ${st === XMV || st === XAD || XLE.includes(st) ? "t-ok" : XNO.includes(st) ? "t-no" : "t-w"}">${esc(st === "Đã đặt" ? "Đặt lẻ" : st === "Không đặt được" ? "Huỷ" : st || "Chờ HR xử lý")}</span>`;
 

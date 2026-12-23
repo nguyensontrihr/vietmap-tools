@@ -619,12 +619,13 @@ async function loadOrdY() {
 const addrIdx = vp => { const v = T(vp).toLowerCase(); return v ? M.addrs.findIndex(a => a.name && (a.name.toLowerCase() === v || a.full.toLowerCase() === v)) : -1; };
 async function loadOrd() {
   if (!sb || !me || !book) return;
+  if (!LEAD) loadOrd.ld = "";
   const s = UI.dept, [o, u] = await Promise.all([
     isOm(s) ? sb.from("orders").select("r,email,ho_ten,qty,updated_at").eq("sheet", s).eq("yr", M.yr).eq("mo", M.open) : Promise.resolve({ data: [] }),
     sb.from("submits").select("sheet,by_name,at").eq("yr", M.yr).eq("mo", M.open)]);
   if (!o.error) ORD = (o.data || []).sort((a, b) => a.updated_at < b.updated_at ? -1 : 1);
   if (!u.error) { SUB = {}; for (const x of u.data || []) SUB[x.sheet] = x; }
-  if (!UI.hr && s) { const { data } = await sb.rpc("phieu_lead", { p_sheet: s }); LEAD = T(data); }
+  if (!UI.hr && s && loadOrd.ld !== s) { const { data, error } = await sb.rpc("phieu_lead", { p_sheet: s }); if (!error) { LEAD = T(data); loadOrd.ld = s; } }
 }
 // Phát hàng: số từng người của 1 phiếu trong 1 tháng (để lọc ai nhận món gì, bao nhiêu)
 let PH = { k: "", rows: null, err: "" };
@@ -678,8 +679,20 @@ function vPhat(s, sub) {
   return h + `</table></div>${xh}</div>`;
 }
 // ghi số của 1 người cho 1 món (qty null = xoá dòng)
+// Lưu số đặt: hiện ngay trên màn hình, ghi lên máy chủ phía sau; đọc lại dữ liệu gộp 1 lần sau khi ngừng nhập
+let ordRefT = null;
+function ordRefresh(now) {
+  clearTimeout(ordRefT);
+  ordRefT = setTimeout(async () => { try { await Promise.all([loadOrd(), pull()]); } catch (e) { } rebuild(); render(); }, now ? 0 : 1200);
+}
 async function ordSet(r, email, qty, label) {
   const s = UI.dept, own = email === me.email;
+  { const i = ORD.findIndex(o => o.r === r && o.email === email);      // cập nhật tại chỗ
+    if (qty === null) { if (i >= 0) ORD.splice(i, 1); }
+    else if (i >= 0) ORD[i] = Object.assign({}, ORD[i], { qty });
+    else ORD.push({ r, email, ho_ten: own ? (me.full_name || email) : email, qty, updated_at: new Date().toISOString() });
+    rebuild(); render(); }
+  let bad = false;
   const f = q => q.eq("sheet", s).eq("yr", M.yr).eq("mo", M.open).eq("r", r).eq("email", email);
   try {
     const { error } = qty === null ? await f(sb.from("orders").delete()) : own ? await sb.from("orders").upsert({ sheet: s, yr: M.yr, mo: M.open, r, email, qty }) : await f(sb.from("orders").update({ qty }));
@@ -688,8 +701,9 @@ async function ordSet(r, email, qty, label) {
   } catch (e) {
     const m = (e && e.message) || String(e);
     say("err", /row-level security|permission denied|42501/i.test(m + (e && e.code)) ? "Không lưu được: đợt này đã khoá, phiếu đã nộp hoặc bạn không có quyền sửa dòng này." : `Chưa lưu được ${label || ""}: ${m}`);
+    bad = true;
   }
-  await loadOrd(); await pull(); rebuild(); render();
+  ordRefresh(bad);
 }
 // Hàng ngoài danh mục: nằm trong sheet phòng, dòng 301–420, mỗi tháng 10 dòng (T1 = 301–310 …)
 // B tên hàng, C ĐVT, D số lượng, E ghi chú/link, F HR xử lý, G HR trả lời

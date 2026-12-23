@@ -218,6 +218,7 @@
   #findBox .none { padding:8px 12px; color:var(--muted); }
 details.src{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:0 14px}details.src>summary{cursor:pointer;padding:14px 0;font-size:16px;list-style-position:inside}details.src[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}details.src>.card{box-shadow:none;border:0;padding-left:0;padding-right:0}
 .steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.steps .ghost{padding:10px 14px}
+.xsug{display:flex;flex-direction:column;gap:3px;max-width:420px}.xsug button{text-align:left;padding:4px 8px;font-size:13px}.xsug button.on{background:#DCFCE7;border-color:#16A34A}
 .xnew{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:520px}.xnew input,.xnew select{min-width:0}tr.xno td{color:#888}tr.xno td b{text-decoration:line-through}
 </style>
 </head>
@@ -466,7 +467,7 @@ async function addDeptSheet(z, doc, wb, rels, relById, name, extra) {
 let book = null, bookMod = 0, bookName = "", dir = null, fileH = null, busy = false, M = null, memo = new Map(), testBuf = null;
 const edits = new Map();          // "sheet!ref" -> {s, r, ov, nv, auto}
 const structOps = [];
-const UI = { tab: "home", srcOpen: new Set(), nvQ: "", nvMore: false, dept: localStorage.getItem("vpp_dept") || "", hr: false, vm: 0, poNcc: "", pgSel: null, grp: "", q: "", only: false, catQ: "", catExtra: 0, yearOnly: true, monthOnly: true, months12: false, conflicts: [], ph: false, phMo: 0, phWho: "", phQ: "", phBy: "p", whoEdit: false, sf: {}, xPick: {}, xOld: {}, xNew: {} };
+const UI = { tab: "home", srcOpen: new Set(), nvQ: "", nvMore: false, dept: localStorage.getItem("vpp_dept") || "", hr: false, vm: 0, poNcc: "", pgSel: null, grp: "", q: "", only: false, catQ: "", catExtra: 0, yearOnly: true, monthOnly: true, months12: false, conflicts: [], ph: false, phMo: 0, phWho: "", phQ: "", phBy: "p", whoEdit: false, sf: {}, xPick: {}, xOld: {}, xNew: {}, xQ: {} };
 const badVals = new Map();     // ô nhập sai: giữ nguyên chữ đã gõ để người dùng thấy và sửa
 const fold = t => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");   // tìm không cần dấu
 const V = (s, r) => { const e = edits.get(s + "!" + r); return e ? e.nv : book.get(s, r); };
@@ -1156,8 +1157,17 @@ function xMonth(mo) {
   const det = (d, x) => {
     const id = d.name + "|" + x.r + "|" + mo, xi = esc(id), it = xItem(x);
     if ((x.st === XMV || x.st === XAD) && it) return `<span class="tag t-ok">✓ ${esc(it.code)}</span> ${esc(it.name)}<div class="muted" style="font-size:12px">Đã cộng ${esc(x.qty)} vào phiếu</div>`;
-    if (x.st === XMV) return `<select class="t" data-ui="xPick" data-x="${xi}" aria-label="Chọn món có sẵn cho ${esc(x.name)}" style="max-width:280px"><option value="">– Chọn món trong danh mục –</option>${items.map(i => `<option value="${i.i}"${String(UI.xPick[id]) === String(i.i) ? " selected" : ""}>${esc(i.code + " · " + i.name + " (" + i.unit + ")")}</option>`).join("")}</select>
-      <label class="muted" style="display:block;font-size:12px;margin:4px 0"><input type="checkbox" data-ui="xOld" data-x="${xi}"${UI.xOld[id] === false ? "" : " checked"}> Ghi “${esc(x.name)}” vào ngoặc sau tên món, để lần sau dễ tìm</label><button class="primary" data-act="xMove" data-x="${xi}">Chuyển</button>`;
+    if (x.st === XMV) {
+      const q = UI.xQ[id] || "", pick = items.find(i => String(i.i) === String(UI.xPick[id]));
+      const words = t => fold(t).split(/[^a-z0-9]+/).filter(w => w.length > 1);
+      let list, lbl;
+      if (T(q)) { const ws = words(q); list = items.filter(i => { const f = fold(i.code + " " + i.name); return ws.every(w => f.includes(w)); }); lbl = `${list.length} món khớp`; }
+      else { const ws = words(x.name); list = items.map(i => ({ i, n: ws.filter(w => fold(i.name).includes(w)).length })).filter(o => o.n).sort((a, b) => b.n - a.n).map(o => o.i); lbl = list.length ? "Gợi ý theo tên phòng ghi" : "Chưa có gợi ý, gõ để tìm"; }
+      return `${pick ? `<div style="margin-bottom:4px">Đã chọn: <span class="tag t-ok">${esc(pick.code)}</span> <b>${esc(pick.name)}</b> <span class="muted">(${esc(pick.unit)})</span></div>` : ""}
+      <input type="text" class="t" data-ui="xQ" data-x="${xi}" data-key="xq-${xi}" value="${esc(q)}" placeholder="Gõ tên hoặc mã món để tìm…" aria-label="Tìm món trong danh mục cho ${esc(x.name)}" style="width:100%;max-width:320px">
+      <div class="muted" style="font-size:12px;margin:4px 0 2px">${lbl}</div><div class="xsug">${list.slice(0, 8).map(i => `<button type="button" class="ghost${pick === i ? " on" : ""}" data-act="xPickIt" data-x="${xi}" data-i="${i.i}">${esc(i.code)} · ${esc(i.name)} <span class="muted">(${esc(i.unit)})</span></button>`).join("")}${list.length > 8 ? `<span class="muted" style="font-size:12px">… còn ${list.length - 8} món, gõ thêm để lọc</span>` : ""}</div>
+      <label class="muted" style="display:block;font-size:12px;margin:4px 0"><input type="checkbox" data-ui="xOld" data-x="${xi}"${UI.xOld[id] === false ? "" : " checked"}> Ghi “${esc(x.name)}” vào ngoặc sau tên món, để lần sau dễ tìm</label><button class="primary" data-act="xMove" data-x="${xi}"${pick ? "" : " disabled"}>Chuyển</button>`;
+    }
     if (x.st === XAD) {
       const f = UI.xNew[id] || (UI.xNew[id] = { name: x.name, unit: x.unit, group: "", ncc: "", price: "" }), at = (k, l) => `data-ui="xNew" data-x="${xi}" data-f="${k}" aria-label="${l}"`;
       return `<div class="xnew"><input class="t" ${at("name", "Tên món chuẩn")} value="${esc(f.name)}" placeholder="Tên chuẩn hoá, quy cách"><input class="t" ${at("unit", "ĐVT")} value="${esc(f.unit)}" placeholder="ĐVT" style="width:70px">
@@ -2326,6 +2336,7 @@ const tipPos = w => { const b = w && w.querySelector(".tipb"); if (!b) return; c
 view.addEventListener("mouseover", e => { const w = e.target.closest && e.target.closest(".tipw"); if (w) tipPos(w); });
 view.addEventListener("focusin", e => { if (e.target.classList && e.target.classList.contains("tipw")) tipPos(e.target); });
 view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
+  if (u === "xQ") { UI.xQ[e.target.dataset.x] = e.target.value; render(); return; }
   if (u === "xNew") { (UI.xNew[e.target.dataset.x] = UI.xNew[e.target.dataset.x] || {})[e.target.dataset.f] = e.target.value; return; }
   if (u === "q" || u === "catQ" || u === "nvQ" || u === "phQ") { UI[u] = e.target.value; render(); } });
 view.addEventListener("toggle", e => { const d = e.target; if (!d.dataset || !d.dataset.src) return; const k = d.dataset.src, was = UI.srcOpen.has(k); d.open ? UI.srcOpen.add(k) : UI.srcOpen.delete(k); if (d.open && !was) render(); }, true);
@@ -2424,6 +2435,7 @@ view.addEventListener("click", async e => {
   else if (a === "repMo") { REP.mo = +b.dataset.m; render(); }
   else if (a === "accReset") accReset(b.dataset.e);
   else if (a === "xMove") xMove(b.dataset.x);
+  else if (a === "xPickIt") { UI.xPick[b.dataset.x] = b.dataset.i; render(); }
   else if (a === "xAdd") xAdd(b.dataset.x);
   else if (a === "nvAcc") {
     const p = ALL.find(x => x.email === b.dataset.e); if (!p || !can("taikhoan")) return;

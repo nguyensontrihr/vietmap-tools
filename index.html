@@ -1033,7 +1033,7 @@ function vOrder() {
   let sum = 0, noPrice = 0; for (const it of M.items) { const n = M.Q[s][it.i * 12 + M.open - 1]; if (n > 0) { sum += n * it.price; if (!it.price) noPrice++; } }
   const who = om ? new Set(ORD.filter(o => o.qty > 0).map(o => o.email)).size : 0;
   let h = vDash(s, sum, who, om) + vNotice() + `<div class="card"><div class="row ohead">${pick}<span class="tag ${st.cls}">${st.st}${st.n + st.x > 0 ? `: ${st.n} món${st.x ? ` + ${st.x} ngoài danh mục` : ""}` : ""}</span>${om ? sub ? `<span class="tag t-ok">✔ Đã nộp</span>` : `<span class="tag t-w">Chưa nộp</span>` : ""}<div class="grow"></div>
-      ${ro || st.n + st.x > 0 || (om && !boss) ? "" : st.none ? `<button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}<button class="ghost" data-act="dlDept" title="File tải về đã khoá, để xem, in, gửi duyệt">⬇ Tải phiếu (Excel)</button></div>
+      ${ro || st.n + st.x > 0 || (om && !boss) ? "" : st.none ? `<button class="ghost" data-act="noneUndo">Bỏ báo không đặt</button>` : st.cls === "t-no" ? `<button class="ghost" data-act="noneSet">Tháng này không đặt</button>` : ""}${!om || boss || UI.hr ? `<button class="ghost" data-act="dlDept" title="File tải về đã khoá, để xem, in, gửi duyệt">⬇ Tải phiếu (Excel)</button>` : ""}</div>
     <div class="row oinf"><span>Đặt cho <b style="color:#B45309">${kyText(M.open)}</b></span><span>Hạn <b>${esc(M.deadline)}</b></span><span>Giao tới <b>nơi làm việc của từng người</b></span>
       <span>Tạm tính <b>${money(sum)}đ</b>${noPrice ? ` <span class="muted">(${noPrice} món chưa có giá)</span>` : ""}</span>
       ${om ? `<span>Người phụ trách <b>${esc(leadText(d)) || "<span style='color:var(--err)'>HR chưa chọn</span>"}</b></span><span><b>${who}</b> người đã đặt</span>` : `<label>Người điền ${inp(s, "I4", "text", { ph: "Gõ họ tên", disabled: ro, w: "190px" })}</label>`}</div>
@@ -2295,7 +2295,7 @@ view.addEventListener("click", async e => {
   else if (a === "pgSel") { UI.pgSel = [b.dataset.n, b.dataset.a]; render(); }
   else if (a === "pgClose") { UI.pgSel = null; render(); }
   else if (a === "export") exportAll();
-  else if (a === "dlDept") downloadDept();
+  else if (a === "dlDept") { if (isOm(UI.dept) && !(can("phieu") || isLead(UI.dept) || UI.hr)) return; downloadDept(); }
   else if (a === "catAdd") { UI.catExtra++; UI.catQ = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
   else if (a === "chot") {
     const mo = (perMos().includes(UI.chotM) ? UI.chotM : 0) || (perMos().includes(M.open) ? M.open : perMos().slice(-1)[0]);

@@ -50,6 +50,10 @@
   .ghost { background:#fff; border:1px solid var(--line); color:var(--blue); padding:6px 12px; }
   .ghost:hover { border-color:var(--blue2); }
   .pend.ok { background:#E7F6EC; color:var(--ok, #1E7B3C); }
+  .hist { display:inline-flex; gap:4px; margin-right:6px; } .hist.hide { display:none; }
+  .hb { background:#fff; border:1px solid var(--line); color:var(--blue); border-radius:20px; padding:4px 10px; font-size:12.5px; font-weight:600; cursor:pointer; }
+  .hb:disabled { color:#A0AEC0; cursor:default; } .hb:not(:disabled):hover { border-color:var(--blue2); background:#EEF4FC; }
+  @media (max-width:700px) { .hb span { display:none; } }
   .pend { background:#FFF4E5; color:var(--warn); border-radius:20px; padding:4px 12px; font-weight:600; font-size:12.5px; }
   table { border-collapse:collapse; width:100%; font-size:12.5px; background:#fff; }
   th, td { border:1px solid var(--line); padding:4px 6px; text-align:center; vertical-align:middle; }
@@ -239,6 +243,7 @@ details.src{background:var(--card,#fff);border:1px solid var(--line);border-radi
   <div class="brand"><button id="goHome" title="Về trang chủ">Vietmap Tools by HR</button><span class="tool" id="toolNm"></span><span class="muted ver">v3.2</span></div>
   <div class="muted" id="hInfo"></div>
   <div class="sp"></div>
+  <span class="hist hide" id="histBox"><button class="hb" id="undoBtn" disabled aria-label="Hoàn tác" title="Chưa có gì để hoàn tác">↶ <span>Hoàn tác</span></button><button class="hb" id="redoBtn" disabled aria-label="Làm lại" title="Chưa có gì để làm lại">↷ <span>Làm lại</span></button></span>
   <span class="pend hide" id="pend"></span>
   <button class="bell hide" id="bellBtn" title="Việc cần xử lý và thông báo" aria-label="Việc cần xử lý và thông báo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2 2 0 0 0 4 0"/></svg><span class="n hide" id="bellN"></span></button>
   <div class="acct hide" id="acct"><button class="ava" id="avaBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" title="Tài khoản"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.900-5.800 7.500-5.800s6.500 2 7.500 5.800"/></svg><span class="bdg hide" id="avaBdg">Admin</span></button>
@@ -553,6 +558,39 @@ function rebuild() {
 }
 const hasSheet = name => !!(M.Q[name]);
 // ---- Phiếu theo VP làm việc: mỗi người ghi số của mình (bảng orders), người phụ trách tổng hợp và nộp ----
+// Hoàn tác / Làm lại (Ctrl+Z / Ctrl+Y) cho các ô đã sửa trong phiên này
+const HIST = [], HFUT = [];
+function histBtns() {
+  const u = $("undoBtn"), r = $("redoBtn"); if (!u) return;
+  u.disabled = !HIST.length; r.disabled = !HFUT.length;
+  u.title = HIST.length ? "Hoàn tác: " + HIST[HIST.length - 1].lb + " (Ctrl+Z)" : "Chưa có gì để hoàn tác";
+  r.title = HFUT.length ? "Làm lại: " + HFUT[HFUT.length - 1].lb + " (Ctrl+Y)" : "Chưa có gì để làm lại";
+}
+function histPush(st) { HIST.push(st); if (HIST.length > 100) HIST.shift(); HFUT.length = 0; histBtns(); }
+const histLb = (s, r, el) => { const l = el && el.getAttribute("aria-label"); if (l) return l.replace(/, số bạn đặt$/, ""); const c = r.replace(/\d+$/, ""), n = r.replace(/^[A-Z]+/, ""); if (s === SH.DM) return `${T(V(s, "B" + n)) || "Dòng " + n} · ${({ B: "Mã món", C: "Nhóm", D: "Tên món", E: "ĐVT", F: "Đơn giá", G: "Nhà cung cấp", H: "Trạng thái", I: "Ghi chú" })[c] || c}`; return s + " " + r; };
+const histV = v => v == null || v === "" ? "trống" : typeof v === "number" ? String(v) : "“" + String(v).slice(0, 30) + "”";
+async function histGo(back) {
+  const A = back ? HIST : HFUT, B = back ? HFUT : HIST, st = A[A.length - 1]; if (!st || histGo.busy) return;
+  if (st.s !== UI.dept && st.k === "ord") { say("err", `Bước này thuộc phiếu “${st.s}”. Mở lại phiếu đó để ${back ? "hoàn tác" : "làm lại"}.`); return; }
+  histGo.busy = true; A.pop();
+  const v = back ? st.ov : st.nv;
+  try {
+    if (st.k === "ord") await ordSet(st.r, st.email, v == null ? null : v, st.lb);
+    else { setEdit(st.s, st.ref, v); rebuild(); render(); }
+    B.push(st); say("ok", (back ? "↶ Đã hoàn tác: " : "↷ Đã làm lại: ") + st.lb + " → " + histV(v));
+  } finally { histGo.busy = false; histBtns(); }
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#undoBtn,#redoBtn"); if (b && !b.disabled) histGo(b.id === "undoBtn"); });
+document.addEventListener("keydown", e => {
+  if (!me || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase(), a = document.activeElement, typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== "checkbox" && a.value !== a.defaultValue;
+  if (typing) return;                                   // đang gõ dở trong ô: để trình duyệt tự hoàn tác chữ
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); histGo(true); }
+  else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); histGo(false); }
+});
+let MYU = null;     // {home, cur, lead[]}: phiếu của mình và các phiếu mình phụ trách
+const myUnits = () => MYU ? [...new Set([MYU.home, ...(MYU.lead || [])].filter(Boolean))] : [];
+const unitSel = () => `<select class="t" data-ui="myunit" aria-label="Chọn phiếu" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${myUnits().map(n => `<option value="${esc(n)}"${n === UI.dept ? " selected" : ""}>${esc(n)}${n === MYU.home ? " (phiếu của bạn)" : " (bạn phụ trách)"}</option>`).join("")}</select>`;
 let STAFF = null, ALL = [], ORD = [], SUB = {}, LEAD = "", ORDY = [], MGR = 0, REP = { yr: 0, mo: 0, data: null, err: "" };    // STAFF (HR): {tên phiếu: [{email, ho_ten}]} theo cột Phiếu VPP; ALL: mọi nhân viên; ORD: số từng người của phiếu đang mở; SUB: phiếu đã nộp
 const isOm = s => !!s && !!me && me.role !== "dept" && (me.role === "nv" || !!(STAFF && STAFF[s] && STAFF[s].length));
 const leadEmail = d => { const c = T(d && d.contact).toLowerCase(); return EMAIL_RE.test(c) ? c : ""; };
@@ -793,7 +831,7 @@ function render() {
   renderWait = false;
   if (UI.tab !== "rep" && !TABS.some(t => t[0] === UI.tab && tabOk(t))) UI.tab = "home";
   renderTabs();
-  $("acct").classList.toggle("hide", !me); $("bellBtn").classList.toggle("hide", !me);
+  $("acct").classList.toggle("hide", !me); $("bellBtn").classList.toggle("hide", !me); $("histBox").classList.toggle("hide", !me); histBtns();
   { const n = me ? (can("taikhoan") ? reqs.length : 0) + NOTI_NEW : 0; $("bellN").textContent = n > 99 ? "99+" : n; $("bellN").classList.toggle("hide", !n); $("bellBtn").setAttribute("aria-label", n ? `Việc cần xử lý và thông báo: ${n} mục mới` : "Việc cần xử lý và thông báo"); }
   if (me) {
     $("amName").textContent = me.full_name || me.email.split("@")[0]; $("amMail").textContent = me.email;
@@ -1035,7 +1073,7 @@ function vCover() {
   if (M.locked) f = esc(M.lockMsg);
   else if (UI.hr) { const ds = M.depts.filter(x => x.name); f += `<br><b>${ds.filter(x => deptStatus(x).cls === "t-ok").length}/${ds.length}</b> phiếu đã điền · <b>${ds.filter(x => SUB[x.name]).length}</b> đã nộp`; }
   else if (d) { const st = deptStatus(d); f += `<br>${esc(d.name)} · <span class="tag ${st.cls}">${st.st}</span>${isOm(d.name) ? SUB[d.name] ? ` <span class="tag t-ok">✔ Đã nộp</span>` : "" : ""}`; }
-  return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>${myPick()}
+  return `<h1 class="hi">Chào ${esc(me.full_name || me.email.split("@")[0])}</h1>${myPick()}${!UI.hr && myUnits().length > 1 ? `<div class="row" style="margin:-4px 0 14px;gap:8px"><span class="muted">Bạn phụ trách ${myUnits().length} phiếu, đang xem:</span>${unitSel()}</div>` : ""}
     ${can("taikhoan") && reqs.length ? `<div class="warnbox row">🔔 Có ${reqs.length} yêu cầu chờ xử lý: ${reqText()} <button class="ghost" data-act="goReq">Xem và xử lý</button></div>` : ""}
     <div class="tools">${tile("vpp", "Đặt VPP", "Văn phòng phẩm và hoá phẩm hằng tháng", can("duyet") ? "stat" : "order", f)}
     ${toolTiles(ai)}${repTile()}</div>
@@ -1131,7 +1169,7 @@ function vNotice() {
 }
 function vOrder() {
   const d = M.depts.find(x => x.name && x.name === UI.dept), ok = d && hasSheet(d.name), s = ok ? d.name : "";
-  const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
+  const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : myUnits().length > 1 ? unitSel() : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
   if (!ok) return `<div class="card"><div class="row">${UI.hr ? "<h2 style='margin:0'>Phiếu đặt</h2>" : ""}${pick}</div><p class="sub" style="margin:10px 0 0">${d ? `⚠ Phòng “${esc(d.name)}” chưa có phiếu. Báo HR kiểm tra Cài đặt, mục 3.` : UI.hr ? "Chọn phòng ban để mở phiếu." : "Tài khoản của bạn chưa gắn với phòng nào. Báo HR kiểm tra."}</p></div>`;
   const st = deptStatus(d), canAny = can("phieu"), om = isOm(s), sub = SUB[s], lead = isLead(s), boss = canAny || lead, dlOk = !om || !!sub || M.locked || UI.hr;
   const whoCol = om && boss && UI.whoEdit;    // cột sửa số từng người: chỉ hiện khi người phụ trách / admin bấm "Sửa số từng người"
@@ -1746,6 +1784,8 @@ function ordInput(el) {
   el.classList.remove("bad"); say("", "");
   if (UI.hr && !can("phieu")) { say("err", "Tài khoản chưa có chức năng “Sửa phiếu của mọi phòng”."); render(); return; }
   if (!UI.hr && (M.locked || SUB[UI.dept])) { say("err", M.locked ? M.lockMsg : "Phiếu đã nộp."); render(); return; }
+  { const o = ORD.find(x => x.r === r && x.email === email), ov = o ? o.qty : null, nv = raw === "" ? null : +raw;
+    if (ov !== nv) histPush({ k: "ord", s: UI.dept, r, email, ov, nv, lb: lb + (email !== me.email ? " (" + (o && o.ho_ten || email) + ")" : "") }); }
   ordSet(r, email, raw === "" ? null : +raw, lb);
 }
 function commitInput(el) {
@@ -1777,6 +1817,7 @@ function commitInput(el) {
   }
   if (s === SH.CD && /^B(3[2-9]|[4-5]\d|6[01])$/.test(r) && v && /[\\\/:*?\[\]]/.test(v)) { badInput(el, "Tên phòng không được chứa các ký tự \\ / : * ? [ ]"); return; }
   badVals.delete(s + "!" + r); if (!badVals.size) say("", "");
+  { const ov = V(s, r); if (!same(ov, v)) histPush({ k: "cell", s, ref: r, ov, nv: v, lb: histLb(s, r, el) }); }
   setEdit(s, r, v);
   if (can("nhanvien") && s === SH.CD && /^D(3[2-9]|[4-5]\d|6[01])$/.test(r) && v && EMAIL_RE.test(v)) {     // người phụ trách phải thuộc phiếu
     const d = M.depts.find(x => "D" + x.r === r), p = ALL.find(x => x.email === v);
@@ -2133,6 +2174,8 @@ async function afterLogin(session) {
   UI.regOff = "";
   if (me.role === "nv") { const { data: e } = await sb.from("employees").select("phieu_vpp,van_phong").eq("email", email).maybeSingle(); UI.dept = T(e && e.phieu_vpp); if (e && regOff(e.van_phong)) UI.regOff = T(e.van_phong); }
   if (myPickOk() && !UI.dept) UI.dept = localStorage.getItem("vt_mydept_" + email) || "";
+  MYU = null; HIST.length = 0; HFUT.length = 0;
+  if (me.role === "nv") { try { const { data, error } = await sb.rpc("phieu_cua_toi"); if (!error && data) { MYU = data; if (T(data.cur)) UI.dept = T(data.cur); } } catch (e) { MYU = null; } }
   UI.tab = "home"; badVals.clear(); STAFF = null; ALL = []; ORD = []; SUB = {}; LEAD = "";
   say("", ""); render();
   try { const c = await sb.rpc("so_cap_duoi"); MGR = c.error ? 0 : +c.data || 0; } catch (e) { MGR = 0; }
@@ -2416,6 +2459,18 @@ view.addEventListener("change", e => {
     return;
   }
   const u = el.dataset.ui; if (!u) return;
+  if (u === "myunit") {
+    const v = el.value; if (v === UI.dept) return;
+    if (edits.size || busy) { say("err", "Đang lưu số vừa nhập, đợi vài giây rồi chọn lại phiếu."); render(); return; }
+    el.disabled = true;
+    sb.rpc("chon_phieu", { p_sheet: MYU && v === MYU.home ? "" : v }).then(async ({ data, error }) => {
+      if (error || T(data) !== v) { el.disabled = false; say("err", "Chưa đổi được phiếu" + (error ? ": " + error.message : ". Bạn chưa được ghi là người phụ trách phiếu này.")); render(); return; }
+      UI.dept = v; MYU.cur = v; ORD = []; SUB = {}; LEAD = ""; STAFF = null; badVals.clear();
+      try { await loadStaff(); await loadAll(); } catch (e) { }
+      say("ok", `Đang xem phiếu “${v}”.`); render();
+    });
+    return;
+  }
   if (u === "mydept") { if (!myPickOk()) return; UI.dept = el.value; localStorage.setItem("vt_mydept_" + me.email, UI.dept); ORD = []; UI.tab = "home"; loadOrd().then(render); render(); return; }
   if (u === "dept") { if (!UI.hr) return; UI.dept = el.value; localStorage.setItem("vpp_dept", UI.dept); ORD = []; loadOrd().then(render); }
   else if (u === "vm") { UI.vm = +el.value; UI.pgSel = null; }

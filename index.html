@@ -68,6 +68,14 @@
   .thpop { position:fixed; z-index:60; width:290px; background:#fff; color:#1F2937; border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.2); padding:8px; font-size:13px; text-align:left; }
   .thpop .ts { display:block; width:100%; text-align:left; background:none; border:0; padding:6px 8px; border-radius:6px; color:inherit; cursor:pointer; font:inherit; }
   .thpop .ts:hover { background:#EEF4FC; } .thpop .ts.on { font-weight:700; color:var(--blue); }
+  .totb { background:none; border:1px dashed transparent; border-radius:6px; padding:2px 6px; cursor:pointer; font:inherit; color:inherit; white-space:nowrap; }
+  .totb:hover, .totb.on, .totb:focus-visible { border-color:var(--blue); background:#EEF4FC; } .totb .pen { font-size:11px; opacity:.55; }
+  .wpop { width:340px; } .wpl { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px; }
+  .wpr { display:flex; align-items:center; gap:4px; padding:3px 2px; } .wpr + .wpr { border-top:1px solid #EEF2F7; } .wpop input.q.sm { width:56px; text-align:center; padding:3px; } .wpop button.sm { padding:2px 8px; min-width:28px; }
+  .dtfb { background:none; border:0; color:inherit; opacity:.75; font-size:10px; padding:0 2px 0 5px; cursor:pointer; font-family:inherit; vertical-align:middle; }
+  .dtfb:hover, .dtfb:focus-visible { opacity:1; } th.dtfon { background:#0B3B75; } th.dtfon .dtfb { color:#FBBF24; opacity:1; font-size:11px; }
+  .dtfm { font-size:12px; margin:4px 0; } .linkb { background:none; border:0; padding:0; color:var(--blue); cursor:pointer; font:inherit; text-decoration:underline; }
+  @media print { .dtfb, .dtfm { display:none !important; } }
   .thl { max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px; margin:6px 0; }
   .thl label { display:flex; gap:6px; align-items:center; padding:3px 4px; cursor:pointer; border-radius:4px; } .thl label:hover { background:#F5F8FC; }
   td.l, th.l { text-align:left; }
@@ -686,16 +694,16 @@ function ordRefresh(now) {
   ordRefT = setTimeout(async () => { try { await Promise.all([loadOrd(), pull()]); } catch (e) { } rebuild(); render(); }, now ? 0 : 1200);
 }
 async function ordSet(r, email, qty, label) {
-  const s = UI.dept, own = email === me.email;
+  const s = UI.dept, own = email === me.email, had = ORD.some(o => o.r === r && o.email === email);
   { const i = ORD.findIndex(o => o.r === r && o.email === email);      // cập nhật tại chỗ
     if (qty === null) { if (i >= 0) ORD.splice(i, 1); }
     else if (i >= 0) ORD[i] = Object.assign({}, ORD[i], { qty });
-    else ORD.push({ r, email, ho_ten: own ? (me.full_name || email) : email, qty, updated_at: new Date().toISOString() });
+    else ORD.push({ r, email, ho_ten: own ? (me.full_name || email) : ((ORD.find(o => o.email === email) || {}).ho_ten || ((STAFF && STAFF[s]) || []).concat(ALL || []).map(p => p.email === email ? p.ho_ten : "").find(Boolean) || email), qty, updated_at: new Date().toISOString() });
     rebuild(); render(); }
   let bad = false;
   const f = q => q.eq("sheet", s).eq("yr", M.yr).eq("mo", M.open).eq("r", r).eq("email", email);
   try {
-    const { error } = qty === null ? await f(sb.from("orders").delete()) : own ? await sb.from("orders").upsert({ sheet: s, yr: M.yr, mo: M.open, r, email, qty }) : await f(sb.from("orders").update({ qty }));
+    const { error } = qty === null ? await f(sb.from("orders").delete()) : own || !had ? await sb.from("orders").upsert({ sheet: s, yr: M.yr, mo: M.open, r, email, qty }) : await f(sb.from("orders").update({ qty }));
     if (error) throw error;
     lastSaved = new Date().toLocaleTimeString("vi-VN");
   } catch (e) {
@@ -840,6 +848,7 @@ let ptrDown = false, ptrTimer = null, renderWait = false, drawing = false, lastT
 const ptrEnd = () => { clearTimeout(ptrTimer); if (ptrDown) setTimeout(() => { ptrDown = false; if (renderWait) render(); }, 0); };
 document.addEventListener("pointerdown", () => { ptrDown = true; clearTimeout(ptrTimer); ptrTimer = setTimeout(ptrEnd, 800); }, true);
 document.addEventListener("pointerup", ptrEnd, true); document.addEventListener("pointercancel", ptrEnd, true);
+const dtfV = () => { try { dtfApply($("view")); } catch (e) { console.warn("dtf", e); } };
 function render() {
   if (ptrDown) { renderWait = true; return; }
   renderWait = false;
@@ -862,8 +871,8 @@ function render() {
   if (pc && !busy) scheduleSave();
   if (!sb) { $("view").innerHTML = `<div class="card first"><h2>Chưa cấu hình</h2><p class="sub">${esc(setupErr || "Thiếu file config.js (địa chỉ và khoá Supabase).")}</p></div>`; $("hInfo").textContent = ""; return; }
   if (!me) { $("view").innerHTML = loginCard(); $("hInfo").textContent = ""; return; }
-  if (UI.tab === "rep") { $("hInfo").textContent = ""; $("view").innerHTML = vRep(); return; }
-  if (me.role === "nv" && (!book || !M.depts.some(d => d.name && d.name === UI.dept) || (UI.regOff && !isLead(UI.dept)))) { UI.tab = "home"; renderTabs(); $("hInfo").textContent = ""; $("view").innerHTML = vNv(); return; }
+  if (UI.tab === "rep") { $("hInfo").textContent = ""; $("view").innerHTML = vRep(); dtfV(); return; }
+  if (me.role === "nv" && (!book || !M.depts.some(d => d.name && d.name === UI.dept) || (UI.regOff && !isLead(UI.dept)))) { UI.tab = "home"; renderTabs(); $("hInfo").textContent = ""; $("view").innerHTML = vNv(); dtfV(); return; }
   if (!book) { $("view").innerHTML = `<div class="card first"><h2>Đang tải dữ liệu…</h2></div>`; return; }
   $("hInfo").innerHTML = `Đang đặt cho: <b>${kyText(M.open)}</b> · Hạn: <b style="color:var(--err)">${esc(M.deadline || "–")}</b>${M.locked ? ` · <b style="color:var(--err)">🔒 Đã khoá</b>` : ""} · Cập nhật ${new Date(bookMod).toLocaleTimeString("vi-VN")}`;
   if (UI.tab === "home" || UI.tab === "acc") $("hInfo").textContent = "";
@@ -875,7 +884,8 @@ function render() {
   lastTab = UI.tab;
   drawing = true;
   $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
-  requestAnimationFrame(thPlace);
+  dtfV();
+  requestAnimationFrame(thPlace); requestAnimationFrame(whoPlace);
   drawing = false;
   window.scrollTo(0, sy);
   [...$("view").querySelectorAll(".wrap")].forEach((w, i) => { if (scr[i]) { w.scrollTop = scr[i][0]; w.scrollLeft = scr[i][1]; } });
@@ -1186,7 +1196,7 @@ function vOrder() {
   const pick = UI.hr ? `<select class="t" data-ui="dept" aria-label="Phòng ban" style="font-size:15px;font-weight:600;padding:6px 10px;width:auto;min-width:240px">${deptOptions(UI.dept)}</select>` : myUnits().length > 1 ? unitSel() : d ? `<h2 style="margin:0">${esc(d.name)}</h2>` : "";
   if (!ok) return `<div class="card"><div class="row">${UI.hr ? "<h2 style='margin:0'>Phiếu đặt</h2>" : ""}${pick}</div><p class="sub" style="margin:10px 0 0">${d ? `⚠ Phòng “${esc(d.name)}” chưa có phiếu. Báo HR kiểm tra Cài đặt, mục 3.` : UI.hr ? "Chọn phòng ban để mở phiếu." : "Tài khoản của bạn chưa gắn với phòng nào. Báo HR kiểm tra."}</p></div>`;
   const st = deptStatus(d), canAny = can("phieu"), om = isOm(s), sub = SUB[s], lead = isLead(s), boss = canAny || lead, dlOk = !om || !!sub || M.locked || UI.hr;
-  const whoCol = om && boss && UI.whoEdit;    // cột sửa số từng người: chỉ hiện khi người phụ trách / admin bấm "Sửa số từng người"
+  const whoCol = false;    // (cũ) cột sửa số từng người – nay sửa trong ô bấm ở cột Cả VP
   const ro = UI.hr ? !canAny : M.locked || (om && !!sub);    // hết hạn, hoặc phiếu đã nộp: chỉ xem; admin không có chức năng “Sửa phiếu”: chỉ xem
   let sum = 0, noPrice = 0; for (const it of M.items) { const n = M.Q[s][it.i * 12 + M.open - 1]; if (n > 0) { sum += n * it.price; if (!it.price) noPrice++; } }
   const who = om ? new Set(ORD.filter(o => o.qty > 0).map(o => o.email)).size : 0;
@@ -1196,7 +1206,7 @@ function vOrder() {
       <span>Tạm tính <b>${money(sum)}đ</b>${noPrice ? ` <span class="muted">(${noPrice} món chưa có giá)</span>` : ""}</span>
       ${om ? `<span>Người phụ trách <b>${esc(leadText(d)) || "<span style='color:var(--err)'>HR chưa chọn</span>"}</b></span><span><b>${who}</b> người đã đặt</span>` : `<label>Người điền ${inp(s, "I4", "text", { ph: "Gõ họ tên", disabled: ro, w: "190px" })}</label>`}</div>
     ${om ? `<div class="sub nopbar">${sub ? `✔ <b>${esc(sub.by_name || "")}</b> đã nộp phiếu lúc ${ago(sub.at)}. ${lead ? (M.locked ? "Đợt đã khoá." : `Cần sửa thì bấm <button class="ghost" data-act="moLai">Mở lại để sửa</button>`) : canAny ? `<button class="ghost" data-act="moLai">Mở lại cho phiếu này</button>` : UI.hr ? "" : "Cần sửa thì báo người phụ trách."}`
-      : lead || canAny ? `Mọi người trong phiếu ghi số của mình ở cột <b>Bạn đặt</b>. Bạn là ${lead ? "người phụ trách" : "admin"}: rê chuột vào số ở cột <b>Cả VP</b> để xem ai đặt bao nhiêu (cần sửa số của ai thì bấm <b>Sửa số từng người</b>), xong thì bấm ${M.locked && !canAny ? "(đã khoá)" : `<button class="primary" data-act="nop">Nộp &amp; khoá phiếu</button>`} <span class="muted">(khoá sớm được; mở lại được đến hết ngày ${M.lockDay})</span>`
+      : lead || canAny ? `Mọi người trong phiếu ghi số của mình ở cột <b>Bạn đặt</b>. Bạn là ${lead ? "người phụ trách" : "admin"}: bấm vào số ở cột <b>Cả VP</b> để xem và sửa (tăng, giảm, xoá, thêm người) số của từng người, xong thì bấm ${M.locked && !canAny ? "(đã khoá)" : `<button class="primary" data-act="nop">Nộp &amp; khoá phiếu</button>`} <span class="muted">(khoá sớm được; mở lại được đến hết ngày ${M.lockDay})</span>`
       : UI.hr ? `Rê chuột vào số ở cột <b>Cả VP</b> để xem ai đặt bao nhiêu.` : `Ghi số bạn cần ở cột <b>Bạn đặt</b>, trang tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người (rê chuột vào số để xem ai đặt). Người phụ trách sẽ tổng hợp và nộp phiếu.`}</div>` : ""}
     ${ro ? `<div class="warnbox" style="background:#FDECEA;color:var(--err)">🔒 ${UI.hr ? "Bạn chỉ xem được phiếu này: tài khoản chưa có chức năng “Sửa phiếu của mọi phòng”." : M.locked ? esc(M.lockMsg) + " Cần sửa thì báo HR." : "Phiếu đã nộp, chỉ xem."}</div>` : ""}
     ${d.approved ? `<div class="warnbox">Phiếu này đã được duyệt. Muốn sửa phải gửi duyệt lại.</div>` : ""}`;
@@ -1209,7 +1219,7 @@ function vOrder() {
     <select data-ui="grp" aria-label="Nhóm hàng"><option value="">Tất cả nhóm</option>${groups.map(g => `<option${g === UI.grp ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>
     <label><input type="checkbox" data-ui="only"${UI.only ? " checked" : ""}> Chỉ món đã đặt</label>
     <label class="only12"><input type="checkbox" data-ui="months12"${UI.months12 ? " checked" : ""}> Hiện cả 12 tháng</label>
-    <div class="grow"></div>${om && boss && !ro ? `<button class="ghost" data-act="whoEdit">${UI.whoEdit ? "✔ Xong sửa số từng người" : "✎ Sửa số từng người"}</button>` : ""}${ro ? "" : `<button class="ghost" data-act="xGo">+ Hàng ngoài danh mục</button>`}</div>
+    <div class="grow"></div>${ro ? "" : `<button class="ghost" data-act="xGo">+ Hàng ngoài danh mục</button>`}</div>
     <div class="wrap otw"><table class="ot"><tr><th>STT</th><th>Mã món</th><th class="l">Nhóm</th><th class="l">Tên món</th><th>ĐVT</th><th class="r">Đơn giá</th>${mos.map(m => m === M.open && om ? `<th class="cur">Bạn đặt T${m}</th><th title="Tổng của mọi người. Rê chuột vào số để xem ai đặt bao nhiêu">Cả VP</th>${whoCol ? `<th class="l">Sửa số từng người</th>` : ""}` : `<th class="${m === M.open ? "cur" : ""}"${m === M.open ? "" : ` title="Số đã đặt tháng ${m}"`}>${m === M.open ? "Đặt T" + m : UI.months12 ? "T" + m : "Đã đặt T" + m}</th>`).join("")}<th class="r">Thành tiền</th><th class="l">Ghi chú</th></tr>`;
   const q = fold(UI.q.trim()); let k = 0;
   for (const it of M.items) {
@@ -1227,7 +1237,7 @@ function vOrder() {
       if (mo === M.open && om) {
         const mine = ORD.find(o => o.r === r && o.email === me.email), lines = ordOf(r).filter(o => o.email !== me.email || boss), dis = ro || (stop && !(mine && mine.qty > 0));
         h += `<td class="cur"><input type="text" class="q${mine ? " chg" : ""}" data-o="${r}" data-key="o-${r}" inputmode="numeric" autocomplete="off" aria-label="${esc(it.name)}, số bạn đặt" value="${mine ? mine.qty : ""}"${dis ? " disabled" : ""}></td>
-          <td class="tot">${v === null || v === "" ? "" : (() => { const all = ordOf(r).filter(o => o.qty > 0); return all.length ? `<span class="tipw" tabindex="0" aria-label="Cả VP ${esc(v)}: ${esc(all.map(o => (o.email === me.email ? "Bạn" : o.ho_ten || o.email) + " " + o.qty).join(", "))}"><b>${esc(v)}</b><span class="tipb" aria-hidden="true">${all.map(o => `<span>${esc(o.email === me.email ? "Bạn" : o.ho_ten || o.email)}</span><b>${o.qty}</b>`).join("")}</span></span>` : `<b>${esc(v)}</b>`; })()}</td>${whoCol ? `<td class="l who">${lines.map(o => !ro ? `<label class="wl">${esc(o.ho_ten || o.email)} <input type="text" class="q sm" data-oe="${esc(o.email)}" data-or="${r}" data-key="oe-${r}-${esc(o.email)}" inputmode="numeric" autocomplete="off" aria-label="${esc(it.name)}, số của ${esc(o.ho_ten || o.email)}" value="${o.qty}"></label>` : `<span class="wl">${esc(o.ho_ten || o.email)} <b>${o.qty}</b></span>`).join("")}</td>` : ""}`;
+          <td class="tot">${boss && !ro ? `<button type="button" class="totb${UI.whoPop === r ? " on" : ""}" data-act="whoPop" data-r="${r}" aria-haspopup="dialog" aria-expanded="${UI.whoPop === r}" title="Bấm để xem / sửa số của từng người" aria-label="${esc(it.name)}: Cả VP ${esc(v ?? 0)}, bấm để sửa số từng người">${v === null || v === "" ? "<span class='muted'>＋</span>" : `<b>${esc(v)}</b>`} <span class="pen">✎</span></button>` : v === null || v === "" ? "" : (() => { const all = ordOf(r).filter(o => o.qty > 0); return all.length ? `<span class="tipw" tabindex="0" aria-label="Cả VP ${esc(v)}: ${esc(all.map(o => (o.email === me.email ? "Bạn" : o.ho_ten || o.email) + " " + o.qty).join(", "))}"><b>${esc(v)}</b><span class="tipb" aria-hidden="true">${all.map(o => `<span>${esc(o.email === me.email ? "Bạn" : o.ho_ten || o.email)}</span><b>${o.qty}</b>`).join("")}</span></span>` : `<b>${esc(v)}</b>`; })()}</td>${whoCol ? `<td class="l who">${lines.map(o => !ro ? `<label class="wl">${esc(o.ho_ten || o.email)} <input type="text" class="q sm" data-oe="${esc(o.email)}" data-or="${r}" data-key="oe-${r}-${esc(o.email)}" inputmode="numeric" autocomplete="off" aria-label="${esc(it.name)}, số của ${esc(o.ho_ten || o.email)}" value="${o.qty}"></label>` : `<span class="wl">${esc(o.ho_ten || o.email)} <b>${o.qty}</b></span>`).join("")}</td>` : ""}`;
         continue;
       }
       if (mo === M.open || (canAny && UI.months12 && !om)) h += `<td class="${mo === M.open ? "cur" : ""}">${inp(s, ref, "int", { label: `${it.name}, số lượng tháng ${mo}`, disabled: ro || (stop && !(N(v) > 0) && !canAny) })}</td>`;
@@ -1236,7 +1246,34 @@ function vOrder() {
     h += `<td class="r amt">${cur > 0 && it.price ? money(cur * it.price) : ""}</td><td class="l nt">${inp(s, "R" + r, "text", { disabled: ro, label: `${it.name}, ghi chú`, ph: "Ghi chú" })}</td></tr>`;
   }
   if (!k) h += `<tr><td colspan="${8 + mos.length + (om ? (whoCol ? 2 : 1) : 0)}" class="muted empty">${q && !ro ? `Không có “${esc(UI.q.trim())}” trong danh mục. <button class="ghost" data-act="xGo" data-fill="1">Ghi vào hàng ngoài danh mục</button>` : "Không có món nào."}</td></tr>`;
-  return h + `</table></div>${xSection(s, ro)}</div>`;
+  return h + `</table></div>${UI.whoPop && boss && !ro ? whoPopH(s) : ""}${xSection(s, ro)}</div>`;
+}
+// Người phụ trách / admin: sửa số của từng người cho 1 món (bấm ô Cả VP)
+function whoPopH(s) {
+  const r = UI.whoPop, it = M.items[r - DP0]; if (!it) return "";
+  const nm = o => o.email === me.email ? (me.full_name || "Bạn") + " (bạn)" : o.ho_ten || o.email;
+  const l = ordOf(r).filter(o => o.qty > 0).sort((a, b) => nm(a).localeCompare(nm(b), "vi")), tot = l.reduce((t, o) => t + o.qty, 0);
+  const have = new Set(l.map(o => o.email)), cand = new Map();
+  for (const o of ORD) if (!have.has(o.email)) cand.set(o.email, o.ho_ten || o.email);
+  for (const p of (STAFF && STAFF[s]) || []) if (!have.has(p.email) && !cand.has(p.email)) cand.set(p.email, p.ho_ten || p.email);
+  if (!UI.hr && !have.has(me.email) && !cand.has(me.email)) cand.set(me.email, (me.full_name || "Bạn") + " (bạn)");
+  const cl = [...cand.entries()].sort((a, b) => a[1].localeCompare(b[1], "vi"));
+  return `<div class="thpop wpop" id="whoPop" role="dialog" aria-label="Số từng người: ${esc(it.name)}">
+    <div class="row" style="gap:6px"><b class="grow">${esc(it.name)}</b><button type="button" class="ghost sm" data-act="whoClose" aria-label="Đóng">✕</button></div>
+    <div class="muted" style="margin:2px 0 6px">${esc(it.unit)} · ${esc(it.code)} · Cả VP: <b>${tot}</b> · ${l.length} người</div>
+    <div class="wpl">${l.length ? l.map(o => `<div class="wpr"><span class="grow">${esc(nm(o))}</span>
+      <button type="button" class="ghost sm" data-act="whoStep" data-e="${esc(o.email)}" data-d="-1" aria-label="Giảm 1 của ${esc(nm(o))}">−</button>
+      <input type="text" class="q sm" data-oe="${esc(o.email)}" data-or="${r}" data-key="wp-${r}-${esc(o.email)}" inputmode="numeric" autocomplete="off" aria-label="Số của ${esc(nm(o))}" value="${o.qty}">
+      <button type="button" class="ghost sm" data-act="whoStep" data-e="${esc(o.email)}" data-d="1" aria-label="Tăng 1 của ${esc(nm(o))}">＋</button>
+      <button type="button" class="ghost sm" data-act="whoStep" data-e="${esc(o.email)}" data-d="0" title="Xoá số của người này" aria-label="Xoá số của ${esc(nm(o))}">🗑</button></div>`).join("") : '<div class="muted" style="padding:4px">Chưa ai đặt món này.</div>'}</div>
+    ${cl.length ? `<label class="row" style="gap:6px;margin-top:8px">Thêm người <select data-ui="whoAdd" class="grow" aria-label="Thêm người đặt món này"><option value="">– chọn người –</option>${cl.map(([e, n]) => `<option value="${esc(e)}">${esc(n)}</option>`).join("")}</select></label>` : ""}
+    <div class="muted" style="margin-top:6px;font-size:12px"><i>(Sửa xong tự lưu. Lỡ tay thì bấm ↶ Hoàn tác.)</i></div></div>`;
+}
+function whoPlace() {
+  const p = $("whoPop"), b = p && view.querySelector(`[data-act="whoPop"][data-r="${UI.whoPop}"]`); if (!p || !b) return;
+  const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  p.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
 }
 
 // HR: hàng ngoài danh mục của mọi phòng trong tháng
@@ -1597,6 +1634,115 @@ function thOk() {
   if (p.k === "nv") UI.nvMore = false;
   thClose(); render();
 }
+// Lọc + sắp xếp kiểu Excel cho MỌI bảng còn lại (làm trên bảng đã vẽ; UI.dtf[khoá bảng] = { s: {c, d}, f: {cột: [giá trị]} })
+const DTF = { tabs: [] };
+function dtfVal(td) {
+  const i = td.querySelector("input:not([type=checkbox]),select,textarea");
+  if (i) return T(i.tagName === "SELECT" ? (i.options[i.selectedIndex] || {}).text : i.value);
+  const c = td.querySelector("input[type=checkbox]"); if (c && !T(td.textContent)) return c.checked ? "✔" : "";
+  return T(td.textContent).replace(/\s+/g, " ");
+}
+const dtfNum = v => { const s = String(v).replace(/\s|₫|đ|%/g, ""); return /^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+(,\d+)?$/.test(s) ? +s.replace(/\./g, "").replace(",", ".") : null; };
+function dtfInfo(tb) {
+  const trs = [...tb.rows]; const hi = trs.findIndex(r => r.cells.length && [...r.cells].every(c => c.tagName === "TH")); if (hi < 0) return null;
+  const hr = trs[hi], hc = [...hr.cells]; if (hc.some(c => c.colSpan > 1)) return null;
+  const body = trs.slice(hi + 1).filter(r => r.cells.length === hc.length && [...r.cells].every(c => c.colSpan === 1) && [...r.cells].some(c => c.tagName === "TD"));
+  return body.length >= 2 ? { hr, hc, body } : null;
+}
+function dtfApply(root) {
+  DTF.tabs = []; UI.dtf = UI.dtf || {};
+  root.querySelectorAll("table").forEach(tb => {
+    if (tb.closest(".pinf,.pt,.noDtf") || tb.querySelector("th.thf")) return;
+    tb.querySelectorAll(".dtfb").forEach(x => x.remove());
+    const inf = dtfInfo(tb); if (!inf) return;
+    const key = tb._dtf ? tb._dtf.key : UI.tab + "|" + inf.hc.map(c => T(c.textContent)).join("¦"), n = DTF.tabs.push({ tb, key }) - 1;
+    tb._dtf = { key, ...inf, orig: tb._dtf ? tb._dtf.orig : inf.body.slice() };
+    const st = UI.dtf[key] || {};
+    inf.hc.forEach((c, i) => {
+      const on = st.f && st.f[i], so = st.s && st.s.c === i ? st.s.d : 0;
+      c.classList.toggle("dtfon", !!on);
+      const b = document.createElement("button"); b.type = "button"; b.className = "dtfb"; b.dataset.t = n; b.dataset.c = i;
+      b.title = "Lọc / sắp xếp theo cột " + T(c.textContent); b.setAttribute("aria-label", b.title);
+      b.textContent = (so > 0 ? "↑" : so < 0 ? "↓" : "") + (on ? "▼" : "▾"); c.appendChild(b);
+    });
+    dtfRun(tb);
+  });
+}
+function dtfRun(tb) {
+  const d = tb._dtf, st = (UI.dtf || {})[d.key] || {}, f = st.f || {};
+  let shown = 0;
+  d.orig.forEach(r => { const ok = Object.keys(f).every(i => f[i].includes(dtfVal(r.cells[i]) || BLANK)); r.style.display = ok ? "" : "none"; if (ok) shown++; });
+  const contig = d.orig.every((r, i) => i === 0 || r.previousElementSibling === d.orig[i - 1]);
+  if (contig) {
+    let rows = d.orig.slice();
+    if (st.s) { const c = st.s.c, g = r => { const v = dtfVal(r.cells[c]), n = dtfNum(v); return n != null ? n : v; };
+      rows.sort((a, b) => { const x = g(a), y = g(b), ex = x === "", ey = y === ""; return ex !== ey ? (ex ? 1 : -1) : ex ? 0 : vCmp(x, y) * st.s.d; }); }
+    const anchor = d.orig[d.orig.length - 1].nextSibling, par = d.orig[0].parentNode;
+    rows.forEach(r => par.insertBefore(r, anchor));
+  }
+  let m = tb.parentNode.querySelector(":scope > .dtfm[data-for]");
+  if (Object.keys(f).length) {
+    if (!m) { m = document.createElement("div"); m.className = "dtfm muted"; m.dataset.for = "1"; tb.parentNode.insertBefore(m, tb); }
+    m.innerHTML = `Đang lọc: hiện ${shown}/${d.orig.length} dòng · <button type="button" class="linkb" data-dtfclr="1">✕ Bỏ lọc bảng này</button>`;
+    m._tb = tb;
+  } else if (m) m.remove();
+}
+function dtfClose() { const p = $("dtfPop"); if (p) p.remove(); DTF.cur = null; }
+function dtfOpen(btn) {
+  const t = DTF.tabs[+btn.dataset.t], c = +btn.dataset.c; if (!t) return;
+  if (DTF.cur && DTF.cur.t === t && DTF.cur.c === c) { dtfClose(); return; }
+  dtfClose();
+  const d = t.tb._dtf, st = (UI.dtf[d.key] = UI.dtf[d.key] || {}), f = st.f || {};
+  const cnt = {}; d.orig.filter(r => Object.keys(f).every(i => +i === c || f[i].includes(dtfVal(r.cells[i]) || BLANK))).forEach(r => { const v = dtfVal(r.cells[c]) || BLANK; cnt[v] = (cnt[v] || 0) + 1; });
+  (f[c] || []).forEach(v => { if (!(v in cnt)) cnt[v] = 0; });
+  const vals = Object.keys(cnt).sort((x, y) => { if (x === BLANK) return 1; if (y === BLANK) return -1; const a = dtfNum(x), b = dtfNum(y); return a != null && b != null ? a - b : vCmp(x, y); });
+  const sel = new Set(f[c] || vals), lb = T(d.hc[c].textContent).replace(/[▾▼↑↓]+$/, "");
+  DTF.cur = { t, c, vals, sel, q: "" };
+  const p = document.createElement("div"); p.className = "thpop"; p.id = "dtfPop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Lọc và sắp xếp cột " + lb);
+  const so = st.s && st.s.c === c ? st.s.d : 0;
+  p.innerHTML = `<button type="button" class="ts${so > 0 ? " on" : ""}" data-d="1">↑ Sắp xếp A → Z (nhỏ → lớn)</button>
+    <button type="button" class="ts${so < 0 ? " on" : ""}" data-d="-1">↓ Sắp xếp Z → A (lớn → nhỏ)</button>
+    ${so ? '<button type="button" class="ts" data-d="0">✕ Bỏ sắp xếp</button>' : ""}
+    <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+    <input type="text" class="t" style="width:100%" placeholder="Tìm trong cột ${esc(lb)}…" aria-label="Tìm giá trị">
+    <div class="thl"></div>
+    <div class="row" style="gap:6px"><button type="button" class="ghost" data-x="clr"${f[c] ? "" : " disabled"}>Xoá lọc cột</button><div class="grow"></div><button type="button" class="ghost" data-x="no">Huỷ</button><button type="button" class="primary" data-x="ok">OK</button></div>`;
+  document.body.appendChild(p);
+  const list = p.querySelector(".thl"), qi = p.querySelector("input");
+  const draw = () => {
+    const q = fold(DTF.cur.q), vis = vals.filter(v => !q || fold(v).includes(q)), all = vis.length > 0 && vis.every(v => sel.has(v)); DTF.cur.vis = vis;
+    list.innerHTML = `<label><input type="checkbox" data-all="1"${all ? " checked" : ""}> <b>(Chọn tất cả${q ? " kết quả tìm" : ""})</b></label>` +
+      vis.slice(0, 500).map((v, i) => `<label><input type="checkbox" data-i="${i}"${sel.has(v) ? " checked" : ""}> <span class="grow">${esc(v)}</span><span class="muted">${cnt[v]}</span></label>`).join("") +
+      (vis.length > 500 ? `<div class="muted" style="padding:4px">… còn ${vis.length - 500} giá trị, gõ để tìm</div>` : "") + (!vis.length ? '<div class="muted" style="padding:4px">Không có giá trị khớp</div>' : "");
+  };
+  draw();
+  qi.addEventListener("input", () => { DTF.cur.q = qi.value; draw(); });
+  qi.addEventListener("keydown", e => { if (e.key === "Enter") p.querySelector('[data-x="ok"]').click(); if (e.key === "Escape") dtfClose(); });
+  list.addEventListener("change", e => { const x = e.target; if (x.dataset.all) DTF.cur.vis.forEach(v => x.checked ? sel.add(v) : sel.delete(v)); else sel[x.checked ? "add" : "delete"](DTF.cur.vis[+x.dataset.i]); draw(); });
+  p.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.d != null) { const dd = +b.dataset.d; st.s = dd ? { c, d: dd } : null; dtfClose(); dtfApply($("view")); return; }
+    if (b.dataset.x === "no") { dtfClose(); return; }
+    if (b.dataset.x === "clr") { st.f = st.f || {}; delete st.f[c]; dtfClose(); dtfApply($("view")); return; }
+    if (b.dataset.x === "ok") {
+      const q = T(DTF.cur.q), pick = (q ? DTF.cur.vis : vals).filter(v => sel.has(v));
+      if (!pick.length) { say("err", "Chọn ít nhất 1 giá trị (hoặc bấm “Xoá lọc cột”)."); return; }
+      st.f = st.f || {}; if (!q && pick.length === vals.length) delete st.f[c]; else st.f[c] = pick;
+      dtfClose(); dtfApply($("view"));
+    }
+  });
+  const r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  p.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, innerHeight - h - 8) : r.bottom + 4) + "px";
+  qi.focus();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".dtfb");
+  if (b) { e.preventDefault(); e.stopPropagation(); dtfOpen(b); return; }
+  const k = e.target.closest("[data-dtfclr]");
+  if (k) { e.preventDefault(); e.stopPropagation(); const tb = k.closest(".dtfm")._tb; if (tb && tb._dtf) { const st = UI.dtf[tb._dtf.key]; if (st) st.f = {}; } dtfApply($("view")); return; }
+  if (DTF.cur && !e.target.closest("#dtfPop")) dtfClose();
+}, true);
 const sfOn = k => !!SF(k).q.trim() || Object.values(SF(k).f).some(Boolean);
 const sfQ = (k, ph) => `<input type="text" class="t" style="width:260px" data-ui="sfq" data-k="${k}" data-key="sfq-${k}" placeholder="${esc(ph)}" value="${esc(SF(k).q)}" aria-label="Tìm trong danh sách">`;
 function fBar(k, qHtml, fields, n, tot, on) {
@@ -1752,7 +1898,7 @@ function vGuide() {
   let h = `<div class="card guide"><h2>Hướng dẫn</h2>
     <h3>Phiếu dùng chung</h3>
     <p>• Mỗi phiếu dùng chung cho nhiều người (HR gắn ai vào phiếu nào). Ai cũng vào đặt được: ghi số mình cần ở cột <b>Bạn đặt</b>, web tự lưu và ghi tên bạn. Cột <b>Cả VP</b> là tổng của mọi người, rê chuột vào số ở cột <b>Cả VP</b> để xem ai đặt bao nhiêu. Người phụ trách có nút <b>📦 Phát hàng</b> để lọc ai nhận món gì, bao nhiêu và in danh sách ký nhận; nút <b>Tải phiếu</b> chỉ bấm được sau khi <b>Nộp &amp; khoá phiếu</b>.</p>
-    <p>• <b>Người phụ trách</b> (HR chọn, mỗi phiếu 1 người): sửa được số của từng người (nút <b>✎ Sửa số từng người</b>), rà lại rồi bấm <b>Nộp phiếu</b> trước hạn. Nộp xong mọi người chỉ xem; cần sửa thì người phụ trách bấm <b>Mở lại để sửa</b>.</p>
+    <p>• <b>Người phụ trách</b> (HR chọn, mỗi phiếu 1 người): sửa được số của mọi người trong phiếu (bấm vào số ở cột <b>Cả VP</b>: tăng, giảm, xoá, thêm người). <b>Admin</b> (HR) sửa được mọi phiếu, rà lại rồi bấm <b>Nộp phiếu</b> trước hạn. Nộp xong mọi người chỉ xem; cần sửa thì người phụ trách bấm <b>Mở lại để sửa</b>.</p>
     <h3>Đại diện phòng ban (phiếu cũ theo phòng)</h3>
     <p>1. Đăng nhập bằng email và mật khẩu HR gửi, rồi bấm <b>Đổi mật khẩu</b> để đặt mật khẩu riêng.</p>
     <p>2. Từ <b>ngày 1 đến hết ngày ${M.lockDay}</b> hằng tháng: đặt hàng cho <b>tháng sau</b>. Ví dụ từ 01/12 đến ${M.lockDay}/12 đặt cho tháng 01.</p>
@@ -1796,11 +1942,18 @@ function ordInput(el) {
   const raw = el.value.trim(), r = +(el.dataset.o || el.dataset.or), email = el.dataset.oe || me.email, it = M.items[r - DP0], lb = it ? it.name : "";
   if (raw !== "" && (!/^\d+$/.test(raw) || +raw > 9999)) { el.classList.add("bad"); say("err", `${lb}: “${raw}” chưa được lưu.\nChỉ nhập số nguyên từ 0 đến 9999. Không đặt thì để trống.`); return; }
   el.classList.remove("bad"); say("", "");
+  ordApply(r, email, raw === "" ? null : +raw);
+}
+function ordApply(r, email, nv) {
+  const it = M.items[r - DP0], lb = it ? it.name : "";
   if (UI.hr && !can("phieu")) { say("err", "Tài khoản chưa có chức năng “Sửa phiếu của mọi phòng”."); render(); return; }
   if (!UI.hr && (M.locked || SUB[UI.dept])) { say("err", M.locked ? M.lockMsg : "Phiếu đã nộp."); render(); return; }
-  { const o = ORD.find(x => x.r === r && x.email === email), ov = o ? o.qty : null, nv = raw === "" ? null : +raw;
-    if (ov !== nv) histPush({ k: "ord", s: UI.dept, r, email, ov, nv, lb: lb + (email !== me.email ? " (" + (o && o.ho_ten || email) + ")" : "") }); }
-  ordSet(r, email, raw === "" ? null : +raw, lb);
+  if (email !== me.email && !(can("phieu") || isLead(UI.dept))) { say("err", "Chỉ người phụ trách phiếu hoặc admin mới sửa được số của người khác."); render(); return; }
+  if (nv === 0) nv = null;
+  const o = ORD.find(x => x.r === r && x.email === email), ov = o ? o.qty : null;
+  if (ov === nv) { render(); return; }
+  histPush({ k: "ord", s: UI.dept, r, email, ov, nv, lb: lb + (email !== me.email ? " (" + (o && o.ho_ten || email) + ")" : "") });
+  ordSet(r, email, nv, lb);
 }
 function commitInput(el) {
   el._done = true;
@@ -2261,7 +2414,9 @@ function acctMenu(open) { const m = $("acctMenu"); m.hidden = !open; $("avaBtn")
 $("avaBtn").onclick = e => { e.stopPropagation(); acctMenu($("acctMenu").hidden); };
 document.addEventListener("click", e => { if (UI.thPop && e.target.isConnected && !e.target.closest("#thPop") && !e.target.closest('[data-act="thOpen"]')) { thClose(); render(); } });
 document.addEventListener("keydown", e => { if (!UI.thPop) return; if (e.key === "Escape") { const k = UI.thPop; thClose(); render(); const b = view.querySelector(`[data-act="thOpen"][data-k="${k.k}"][data-f="${k.f}"]`); if (b) b.focus(); } else if (e.key === "Enter" && e.target.dataset && e.target.dataset.ui === "thq") { e.preventDefault(); thOk(); } });
-addEventListener("resize", () => thPlace()); addEventListener("scroll", () => thPlace(), true);
+addEventListener("resize", () => { thPlace(); whoPlace(); }); addEventListener("scroll", () => { thPlace(); whoPlace(); }, true);
+document.addEventListener("click", e => { if (UI.whoPop && e.target.isConnected && !e.target.closest("#whoPop") && !e.target.closest('[data-act="whoPop"]') && !e.target.closest("#undoBtn,#redoBtn")) { UI.whoPop = 0; render(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && UI.whoPop) { const r = UI.whoPop; UI.whoPop = 0; render(); const x = view.querySelector(`[data-act="whoPop"][data-r="${r}"]`); if (x) x.focus(); } });
 document.addEventListener("click", e => { if (!$("acctMenu").hidden && !$("acct").contains(e.target)) acctMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("acctMenu").hidden) { acctMenu(false); $("avaBtn").focus(); } });
 $("modeBtn").onclick = async () => {
@@ -2452,6 +2607,7 @@ view.addEventListener("change", e => {
   if (el.dataset.impo) { if (IMP) IMP[el.dataset.impo] = el.checked; render(); return; }
   if (el.dataset.s) return commitInput(el);
   if (el.dataset.o || el.dataset.oe) return ordInput(el);
+  if (el.dataset.ui === "whoAdd") { if (el.value && UI.whoPop) ordApply(UI.whoPop, el.value, 1); return; }
   if (el.dataset.acc) return accEdit(el);
   if (el.dataset.accp) return accPerm(el);
   if (el.dataset.nvset) {
@@ -2683,6 +2839,9 @@ view.addEventListener("click", async e => {
   else if (a === "phOn" || a === "phOff") { UI.ph = a === "phOn"; if (UI.ph) { UI.phMo = M.open; UI.phWho = ""; UI.phQ = ""; PH.k = ""; } render(); window.scrollTo(0, 0); }
   else if (a === "phPrint") { document.body.classList.add("phprint"); window.print(); setTimeout(() => document.body.classList.remove("phprint"), 500); }
   else if (a === "whoEdit") { UI.whoEdit = !UI.whoEdit; render(); }
+  else if (a === "whoPop") { const r = +b.dataset.r; UI.whoPop = UI.whoPop === r ? 0 : r; render(); }
+  else if (a === "whoClose") { const r = UI.whoPop; UI.whoPop = 0; render(); const x = view.querySelector(`[data-act="whoPop"][data-r="${r}"]`); if (x) x.focus(); }
+  else if (a === "whoStep") { const r = UI.whoPop, e2 = b.dataset.e, d = +b.dataset.d, o = ORD.find(x => x.r === r && x.email === e2), cur = o ? o.qty : 0; ordApply(r, e2, d === 0 ? null : Math.max(0, Math.min(9999, cur + d))); }
   else if (a === "thOpen") { const same = UI.thPop && UI.thPop.k === b.dataset.k && UI.thPop.f === b.dataset.f; thClose(); if (!same) { UI.thPop = { k: b.dataset.k, f: b.dataset.f }; UI.thFocus = true; } render(); }
   else if (a === "thSort") { const p = UI.thPop, d = +b.dataset.d; if (p) SF(p.k).s = d ? { f: p.f, d } : null; thClose(); render(); }
   else if (a === "thOk") thOk();

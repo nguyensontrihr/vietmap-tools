@@ -72,6 +72,7 @@
   .totb:hover, .totb.on, .totb:focus-visible { border-color:var(--blue); background:#EEF4FC; } .totb .pen { font-size:11px; opacity:.55; }
   .wpop { width:340px; } .wpl { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px; }
   .wpr { display:flex; align-items:center; gap:4px; padding:3px 2px; } .wpr + .wpr { border-top:1px solid #EEF2F7; } .wpop input.q.sm { width:56px; text-align:center; padding:3px; } .wpop button.sm { padding:2px 8px; min-width:28px; }
+  table.kho input.q { width:64px; text-align:center; } table.kho td .sm { display:block; font-size:11px; } table.kho tr.on td { background:#F3F8FF; }
   .dtfb { background:none; border:0; color:inherit; opacity:.75; font-size:10px; padding:0 2px 0 5px; cursor:pointer; font-family:inherit; vertical-align:middle; }
   .dtfb:hover, .dtfb:focus-visible { opacity:1; } th.dtfon { background:#0B3B75; } th.dtfon .dtfb { color:#FBBF24; opacity:1; font-size:11px; }
   .dtfm { font-size:12px; margin:4px 0; } .linkb { background:none; border:0; padding:0; color:var(--blue); cursor:pointer; font:inherit; text-decoration:underline; }
@@ -286,7 +287,7 @@ const NSR = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const NSP = "http://schemas.openxmlformats.org/package/2006/relationships";
 const NSCT = "http://schemas.openxmlformats.org/package/2006/content-types";
 const XNS = "http://www.w3.org/XML/1998/namespace";
-const SH = { CD: "Cài đặt", DM: "Danh mục", TC: "Trang chủ", TN: "Tổng năm", HD: "Hướng dẫn HR", PB: "Phiên bản", B: "_Đầu", E: "_Cuối", MAU: "Mẫu phòng" };
+const SH = { KHO: "Kho", CD: "Cài đặt", DM: "Danh mục", TC: "Trang chủ", TN: "Tổng năm", HD: "Hướng dẫn HR", PB: "Phiên bản", B: "_Đầu", E: "_Cuối", MAU: "Mẫu phòng" };
 const N_ITEM = 250, DM0 = 5, DP0 = 8, ADDR0 = 7, NCC0 = 18, DEPT0 = 32, MAXA = 8, MAXN = 10, MAXD = 30, B2_0 = 21, CHOT0 = 21;
 // Mật khẩu bảo vệ trang tính của file Excel tải xuống: chỉ lưu mã băm theo chuẩn Excel.
 const SHEET_SALT = "1j74ctrmQMJ0+/saItEIAw==", SHEET_HASH = "DTG5fz78sOVzhauzF9lqWvWv03JN3RRA6X/4w1Jtw+X9GifsfPODWbP6GZrbV2kQWuC5yhSz22+jTVjjDyxsiQ==";
@@ -761,6 +762,63 @@ function monthCalc(mo) {
   const r = { deps, rows, unassigned };
   memo.set(mo, r); return r;
 }
+// ---- Tồn kho (sheet "Kho", dòng = dòng Danh mục): B = tồn min, C..N = tồn đầu tháng 1..12 do HR nhập (kiểm kê); trống = web tự tính từ tháng trước
+// Mỗi món bắt đầu tính kho từ tháng đầu tiên HR nhập tồn. Tháng đó: lấy từ kho = min(cần, tồn − min); thiếu min thì đặt bù NCC cho đủ min.
+// Đặt NCC = cần − lấy từ kho + đặt bù; tồn cuối = tồn đầu − lấy từ kho + đặt bù = tồn đầu tháng sau (nếu HR không nhập lại).
+const KCOL = mo => colName(2 + mo);       // tháng 1 = cột C
+function khoCalc() {
+  if (memo.has("kho")) return memo.get("kho");
+  const out = new Map();
+  for (const it of M.items) {
+    if (!it.code) continue;
+    const r = DM0 + it.i, min = N(V(SH.KHO, "B" + r)), ms = [];
+    let st = null;
+    for (let mo = 1; mo <= 12; mo++) {
+      const raw = V(SH.KHO, KCOL(mo) + r), man = raw !== null && raw !== "";
+      if (man) st = N(raw);
+      const H = monthCalc(mo).rows.find(x => x.it === it)?.H || 0;
+      if (st === null) { ms.push({ on: false, H, use: 0, add: 0, n: H }); continue; }
+      const use = Math.min(H, Math.max(0, st - min)), add = Math.max(0, min - st), end = st - use + add;
+      ms.push({ on: true, man, start: st, min, H, use, add, n: H - use + add, end });
+      st = end;
+    }
+    out.set(it.i, ms);
+  }
+  memo.set("kho", out); return out;
+}
+// số đặt NCC từng món của 1 tháng sau khi trừ kho; phần lấy từ kho trừ dần từ điểm giao đầu danh sách, phần đặt bù giao về điểm giao đầu tiên
+function nccRows(mo) {
+  const k = "ncc" + mo; if (memo.has(k)) return memo.get(k);
+  const kc = khoCalc(), a0 = M.addrs.findIndex(a => a.name);
+  const rows = monthCalc(mo).rows.map(r => {
+    const x = (kc.get(r.it.i) || [])[mo - 1] || { use: 0, add: 0, n: r.H };
+    const nAddr = r.perAddr.slice(); let left = x.use;
+    for (let a = 0; a < nAddr.length && left > 0; a++) { const t = Math.min(nAddr[a], left); nAddr[a] -= t; left -= t; }
+    if (x.add && a0 >= 0) nAddr[a0] += x.add;
+    return Object.assign({}, r, { use: x.use, add: x.add, N: x.n, nAddr, nAmount: x.n * r.it.price });
+  });
+  memo.set(k, rows); return rows;
+}
+function vKho() {
+  const mo = UI.vm || M.open, kc = khoCalc(), ro = !can("tonghop"), q = fold((UI.khoQ || "").trim());
+  const items = M.items.filter(it => it.code && (it.status !== "Ngưng" || (kc.get(it.i) || []).some(x => x.on)) && (!q || fold(it.name + " " + it.code).includes(q)));
+  let sUse = 0, sAdd = 0, nOn = 0;
+  let h = `<div class="card"><div class="row"><div><h2 style="margin:0">Tồn kho</h2><p class="sub" style="margin:4px 0 0">Kho dùng chung. Nhập <b>tồn min</b> (để dự phòng) và <b>tồn đầu tháng</b> khi kiểm kho. Tháng không nhập thì web tự lấy tồn cuối tháng trước.
+      Khi xuất phiếu đặt NCC, web tự trừ phần lấy được từ kho (chỉ dùng phần vượt tồn min); kho dưới min thì đặt bù cho đủ.</p></div><div class="grow"></div><span class="lbl">Tháng</span>${monthSelect()}<span data-act="khoXl"></span></div>
+    <div class="filters" style="margin-top:8px"><input type="text" data-ui="khoQ" data-key="ui-khoQ" placeholder="Tìm tên món / mã món…" value="${esc(UI.khoQ || "")}" aria-label="Tìm món"></div>
+    <div class="wrap"><table class="kho"><tr><th>STT</th><th>Mã món</th><th class="l">Tên món</th><th>ĐVT</th><th class="l">NCC</th><th title="Số luôn giữ lại trong kho để dự phòng">Tồn min</th><th title="Nhập khi kiểm kho. Để trống: web tự lấy tồn cuối tháng trước">Tồn đầu ${kyText(mo)}</th><th>Cần (cả cty)</th><th>Lấy từ kho</th><th title="Đặt thêm để kho đủ tồn min">Đặt bù min</th><th>Đặt NCC</th><th>Tồn cuối</th></tr>`;
+  items.forEach((it, k) => {
+    const r = DM0 + it.i, x = (kc.get(it.i) || [])[mo - 1] || { on: false, H: 0, use: 0, add: 0, n: 0 };
+    if (x.on) { nOn++; sUse += x.use * it.price; sAdd += x.add * it.price; }
+    const auto = x.on && !x.man ? `<span class="sm muted">tự tính: ${x.start}</span>` : "";
+    h += `<tr class="${x.use || x.add ? "on" : ""}"><td>${k + 1}</td><td>${esc(it.code)}</td><td class="l">${esc(it.name)}</td><td>${esc(it.unit)}</td><td class="l">${esc(it.ncc)}</td>
+      <td>${inp(SH.KHO, "B" + r, "int", { disabled: ro, label: it.name + ", tồn min" })}</td>
+      <td>${inp(SH.KHO, KCOL(mo) + r, "int", { disabled: ro, label: it.name + ", tồn đầu tháng " + mo, ph: x.on && !x.man ? String(x.start) : "" })}${auto}</td>
+      <td>${x.H || ""}</td><td>${x.use ? "<b>" + x.use + "</b>" : ""}</td><td>${x.add || ""}</td><td><b>${x.on ? x.n || "" : x.H || ""}</b></td><td>${x.on ? x.end : "<span class='muted'>–</span>"}</td></tr>`;
+  });
+  if (!items.length) h += `<tr><td colspan="12" class="muted">Không có món nào.</td></tr>`;
+  return h + `</table></div><p class="sub">${kyText(mo)}: ${nOn} món có theo dõi kho · lấy từ kho tiết kiệm <b>${money(sUse)}đ</b>${sAdd ? ` · đặt bù min <b>${money(sAdd)}đ</b>` : ""}. <i>(Món chưa nhập tồn lần nào thì chưa trừ kho: đặt NCC đúng bằng số cần.)</i></p></div>`;
+}
 function yearCalc() {
   if (memo.has("y")) return memo.get("y");
   const all = new Float64Array(N_ITEM * 12);
@@ -808,7 +866,7 @@ function warnings() {
 // ======================= GIAO DIỆN =======================
 // [mã, tên, chỉ HR, nhóm]
 // HR: thẻ xếp theo đúng thứ tự công việc mỗi tháng (1 → 5); việc ít làm gom vào Quản trị
-const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
+const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["kho", "Tồn kho", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
   ["cat", "Danh sách nguồn", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "root"], ["guide", "Hướng dẫn", 0, "adm"]];
 const GROUPS = { adm: "Quản trị" };
 UI.last = { adm: "cat" };
@@ -819,14 +877,14 @@ const PERM_LIST = [["duyet", "Tình trạng & đánh dấu Đã duyệt", "Tình
 let PERMS = [];
 const can = p => !!UI.hr && PERMS.includes(p);                    // đang ở giao diện admin và có chức năng p
 const isAdm0 = () => !!me && (me.role0 === "hr" || me.role0 === "adm");
-const TPERM = { stat: "duyet", month: "tonghop", po: "tonghop", pg: "tonghop", year: "tonghop", cat: "danhmuc", set: "caidat", acc: "taikhoan" };
+const TPERM = { stat: "duyet", month: "tonghop", kho: "tonghop", po: "tonghop", pg: "tonghop", year: "tonghop", cat: "danhmuc", set: "caidat", acc: "taikhoan" };
 const tabOk = t => !t[2] || (!!UI.hr && (t[0] === "cat" ? srcOk() : !TPERM[t[0]] || can(TPERM[t[0]])));
 // ô nào được sửa theo chức năng – cùng luật với hàm cell_perm_ok trên máy chủ
 function cellOk(s, r) {
   if (s === SH.TC) return can("duyet");
   if (s === SH.DM) return can("danhmuc");
   if (s === SH.CD || s === SH.HD || s === SH.PB) return can("caidat");
-  if (s === SH.TN) return can("tonghop");
+  if (s === SH.TN || s === SH.KHO) return can("tonghop");
   if (can("phieu")) return true;
   const row = +String(r).replace(/^[A-Z]+/, ""), col = String(r).replace(/\d+$/, "");
   return can("tonghop") && (col === "F" || col === "G") && row >= 301 && row <= 420;
@@ -848,7 +906,8 @@ let ptrDown = false, ptrTimer = null, renderWait = false, drawing = false, lastT
 const ptrEnd = () => { clearTimeout(ptrTimer); if (ptrDown) setTimeout(() => { ptrDown = false; if (renderWait) render(); }, 0); };
 document.addEventListener("pointerdown", () => { ptrDown = true; clearTimeout(ptrTimer); ptrTimer = setTimeout(ptrEnd, 800); }, true);
 document.addEventListener("pointerup", ptrEnd, true); document.addEventListener("pointercancel", ptrEnd, true);
-const dtfV = () => { try { dtfApply($("view")); } catch (e) { console.warn("dtf", e); } };
+const xlBtns = () => { for (const b of $("view").querySelectorAll('[data-act="print"], [data-act="phPrint"], [data-act="printDept"], [data-act="printAll"], [data-act="khoXl"]')) { if (b.nextElementSibling && b.nextElementSibling.dataset.xlb) continue; const k = b.dataset.act, x = document.createElement("button"); x.className = "ghost noprint" + (b.classList.contains("big") ? " big" : ""); x.dataset.xlb = 1; x.dataset.act = k === "printDept" ? "xlDept" : k === "printAll" ? "xlAll" : "xlView"; x.textContent = k === "printDept" ? "⬇ Excel phiếu kiểm hàng" : k === "printAll" ? "⬇ Excel theo NCC & điểm giao" : "⬇ Xuất Excel"; x.title = "Tải file Excel đã khoá (chỉ xem, in)"; if (k === "khoXl") b.replaceWith(x); else b.after(x); } };
+const dtfV = () => { xlBtns(); try { dtfApply($("view")); } catch (e) { console.warn("dtf", e); } };
 function render() {
   if (ptrDown) { renderWait = true; return; }
   renderWait = false;
@@ -883,7 +942,7 @@ function render() {
   const sy = window.scrollY, same1 = lastTab === UI.tab, scr = same1 ? [...$("view").querySelectorAll(".wrap")].map(w => [w.scrollTop, w.scrollLeft]) : [];
   lastTab = UI.tab;
   drawing = true;
-  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
+  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, kho: vKho, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
   dtfV();
   requestAnimationFrame(thPlace); requestAnimationFrame(whoPlace);
   drawing = false;
@@ -1439,16 +1498,16 @@ function vPO() {
   const mo = UI.vm || M.open, mc = monthCalc(mo);
   if (!M.nccNames.includes(UI.poNcc)) UI.poNcc = M.nccNames[0] || "";
   const n = M.nccs.find(x => x.name === UI.poNcc), A = M.addrs.filter(a => a.name);
-  const rows = mc.rows.filter(r => r.it.ncc === UI.poNcc && r.H > 0);
-  const tot = rows.reduce((s, r) => s + r.amount, 0);
+  const all = nccRows(mo).filter(r => r.it.ncc === UI.poNcc), rows = all.filter(r => r.N > 0), kUse = all.filter(r => r.use > 0), kAdd = all.filter(r => r.add > 0);
+  const tot = rows.reduce((s, r) => s + r.nAmount, 0);
   let h = `<div class="card noprint"><div class="row"><span class="lbl">Nhà cung cấp</span><select data-ui="poNcc">${M.nccNames.map(x => `<option${x === UI.poNcc ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>
-    <span class="lbl">Tháng</span>${monthSelect()}<div class="grow"></div><button class="primary" data-act="print">In / Lưu PDF</button></div></div>
+    <span class="lbl">Tháng</span>${monthSelect()}<div class="grow"></div><button class="primary" data-act="print">In</button></div>${kUse.length || kAdd.length ? `<p class="sub" style="margin:8px 0 0">📦 Đã trừ tồn kho: ${kUse.length} món lấy từ kho${kAdd.length ? `, ${kAdd.length} món đặt bù cho đủ tồn min` : ""}. Xem chi tiết ở thẻ <b>Tồn kho</b>. <i>(Phần lấy từ kho HR tự chuyển tới các điểm giao.)</i></p>` : ""}</div>
     <div class="card"><h2>PHIẾU ĐẶT HÀNG NHÀ CUNG CẤP</h2>
     <div class="kv" style="margin:8px 0 12px"><div><div class="lbl">Nhà cung cấp</div><div class="val">${esc(UI.poNcc)}</div></div><div><div class="lbl">Tháng</div><div class="val">${kyText(mo)}</div></div>
     <div><div class="lbl">Liên hệ NCC</div><div class="val">${esc(n ? [n.contact, n.phone, n.email].filter(Boolean).join("  ") : "") || "–"}</div></div>
     <div><div class="lbl">Số món · Tổng tiền (gồm VAT)</div><div class="val">${rows.length} món · ${money(tot)}đ</div></div></div>
     <table><tr><th>STT</th><th>Mã món</th><th class="l">Tên món</th><th>ĐVT</th>${A.map(a => `<th>${esc(a.name)}<br><small style="font-weight:400">${esc([a.recv, a.phone].filter(Boolean).join(" "))}</small></th>`).join("")}<th>TỔNG</th><th>Đơn giá</th><th>Thành tiền</th></tr>`;
-  rows.forEach((r, k) => { h += `<tr><td>${k + 1}</td><td>${esc(r.it.code)}</td><td class="l">${esc(r.it.name)}</td><td>${esc(r.it.unit)}</td>${M.addrs.map((a, j) => a.name ? `<td>${r.perAddr[j] || ""}</td>` : "").join("")}<td><b>${r.H}</b></td><td class="r">${money(r.it.price)}</td><td class="r">${money(r.amount)}</td></tr>`; });
+  rows.forEach((r, k) => { h += `<tr><td>${k + 1}</td><td>${esc(r.it.code)}</td><td class="l">${esc(r.it.name)}</td><td>${esc(r.it.unit)}</td>${M.addrs.map((a, j) => a.name ? `<td>${r.nAddr[j] || ""}</td>` : "").join("")}<td><b>${r.N}</b></td><td class="r">${money(r.it.price)}</td><td class="r">${money(r.nAmount)}</td></tr>`; });
   if (!rows.length) h += `<tr><td colspan="${7 + A.length}" class="muted">Không có món nào của NCC này trong ${kyText(mo)}.</td></tr>`;
   h += `<tr class="tot"><td colspan="${5 + A.length}" class="l">Tổng tiền (gồm VAT)</td><td></td><td class="r">${money(tot)}</td></tr></table>
     <h3>Địa chỉ giao hàng</h3>${A.map(a => `<p style="margin:2px 0">• <b>${esc(a.name)}</b>: ${esc(a.full || a.name)} – Người nhận: ${esc([a.recv, a.phone].filter(Boolean).join(" ") || "–")}${a.note ? " (" + esc(a.note) + ")" : ""}</p>`).join("")}</div>`;
@@ -1457,8 +1516,7 @@ function vPO() {
 
 // ---- dữ liệu phiếu giao (dùng chung cho xem trước và xuất file) ----
 function slipData(mo) {
-  const mc = monthCalc(mo);
-  const items = mc.rows.map(r => ({ code: r.it.code, name: r.it.name, unit: r.it.unit, ncc: r.it.ncc, price: r.it.price, q: Object.fromEntries(M.addrs.map((a, j) => [a.name, r.perAddr[j]]).filter(([a, q]) => a && q > 0)) }))
+  const items = nccRows(mo).map(r => ({ code: r.it.code, name: r.it.name, unit: r.it.unit, ncc: r.it.ncc, price: r.it.price, q: Object.fromEntries(M.addrs.map((a, j) => [a.name, r.nAddr[j]]).filter(([a, q]) => a && q > 0)) }))
     .filter(it => Object.keys(it.q).length);
   const addrInfo = {}; M.addrs.forEach(a => { if (a.name) addrInfo[a.name] = a; });
   const nccInfo = {}; M.nccs.forEach(n => { if (n.name) nccInfo[n.name] = [n.contact, n.phone].filter(Boolean).join("  "); });
@@ -1466,7 +1524,7 @@ function slipData(mo) {
 }
 // in tất cả phiếu giao của tháng: xếp theo điểm giao rồi NCC, mỗi phiếu 1 trang, cột "Đã nhận" để người nhận tick khi kiểm hàng
 // In phiếu kiểm hàng THEO PHIẾU ĐẶT: mỗi phiếu 1 trang, người phụ trách phiếu (hoặc người nhận thay) tick từng món khi hàng về
-function printDeptSlips() {
+function printDeptSlips(xl) {
   const mo = UI.vm || M.open, mc = monthCalc(mo), ten = kyText(mo);
   const ord = M.nccNames.concat([""]), nccK = n => { const i = ord.indexOf(n); return i < 0 ? 99 : i; };
   let h = "", n = 0;
@@ -1485,6 +1543,7 @@ function printDeptSlips() {
       <div class="psig"><div>Người giao</div><div>Người nhận (ký, ghi họ tên)</div></div></section>`;
   });
   if (!n) { alert("Tháng này chưa có phiếu nào đặt hàng."); return; }
+  if (xl) return xlHtml(h, "Phieu_kiem_hang_T" + kyFile(ten));
   let box = $("printAll"); if (box) box.remove();
   box = document.createElement("div"); box.id = "printAll"; box.innerHTML = h; document.body.appendChild(box);
   document.body.classList.add("pa");
@@ -1492,7 +1551,7 @@ function printDeptSlips() {
   addEventListener("afterprint", done);
   setTimeout(() => window.print(), 50);
 }
-function printAllSlips() {
+function printAllSlips(xl) {
   const mo = UI.vm || M.open, d = slipData(mo);
   let h = "", n = 0;
   for (const a of d.addrs) for (const ncc of d.nccList) {
@@ -1508,6 +1567,7 @@ function printAllSlips() {
       <div class="psig"><div>Người giao (NCC)</div><div>Người nhận (ký, ghi họ tên)</div></div></section>`;
   }
   if (!n) { alert("Tháng này chưa có phiếu giao nào."); return; }
+  if (xl) return xlHtml(h, "Phieu_giao_theo_NCC_T" + kyFile(d.month));
   let box = $("printAll"); if (box) box.remove();
   box = document.createElement("div"); box.id = "printAll"; box.innerHTML = h; document.body.appendChild(box);
   document.body.classList.add("pa");
@@ -1539,7 +1599,7 @@ function vPG() {
   if (UI.pgSel) {
     const [ncc, a] = UI.pgSel, l = d.items.filter(it => it.ncc === ncc && it.q[a] > 0), info = d.addrInfo[a] || {};
     if (l.length) {
-      h += `<div class="card"><div class="row"><div class="grow"><h2>PHIẾU GIAO HÀNG – ${esc(ncc)}</h2></div><button class="ghost noprint" data-act="print">In / Lưu PDF</button><button class="ghost noprint" data-act="pgClose">Đóng</button></div>
+      h += `<div class="card"><div class="row"><div class="grow"><h2>PHIẾU GIAO HÀNG – ${esc(ncc)}</h2></div><button class="ghost noprint" data-act="print">In</button><button class="ghost noprint" data-act="pgClose">Đóng</button></div>
       <div class="kv" style="margin:8px 0 12px"><div><div class="lbl">Điểm giao</div><div class="val">${esc(a)}</div></div><div><div class="lbl">Tháng</div><div class="val">${esc(d.month)}</div></div>
       <div><div class="lbl">Địa chỉ giao</div><div class="val">${esc(info.full || a)}</div></div><div><div class="lbl">Người nhận</div><div class="val">${esc([info.recv, info.phone].filter(Boolean).join("  ") || "–")}${info.note ? " (" + esc(info.note) + ")" : ""}</div></div>
       <div><div class="lbl">Liên hệ NCC</div><div class="val">${esc(d.nccInfo[ncc] || "–")}</div></div></div>
@@ -1914,6 +1974,7 @@ function vGuide() {
     <p>• <b>Trước ngày ${M.lockDay}:</b> ở thẻ <b>①</b>, nhắc phiếu chưa điền / chưa nộp, đánh dấu phiếu đã được duyệt.</p>
     <p>• <b>Phiếu và người phụ trách:</b> Quản trị → Danh sách nguồn → Phiếu đặt &amp; người phụ trách. Ai thuộc phiếu nào: mục Danh sách nhân viên (cột Phiếu VPP).</p>
     <p>• <b>Sau ngày ${M.lockDay}:</b> web tự khoá. Thẻ <b>② Tổng hợp &amp; báo cáo</b>: rà số lượng, xử lý hàng ngoài danh mục. Thẻ <b>③ Đặt hàng NCC</b>: gửi đơn cho từng nhà cung cấp.</p>
+    <p>• <b>Tồn kho:</b> thẻ <b>Tồn kho</b> – nhập tồn min và tồn đầu tháng khi kiểm kho. Phiếu đặt NCC (thẻ ③, ④) tự trừ phần lấy được từ kho, chỉ dùng phần vượt tồn min; kho dưới min thì đặt bù. Tháng sau web tự lấy tồn cuối tháng trước, kiểm kho thấy lệch thì nhập lại.</p>
     <p>• <b>Khi hàng về:</b> thẻ <b>④ Giao hàng & in phiếu kiểm</b> – bấm <b>IN PHIẾU KIỂM HÀNG (theo phiếu đặt)</b> – mỗi phiếu 1 trang cho người phụ trách phiếu (hoặc người nhận thay) tick kiểm.</p>
     <p>• <b>Cuối tháng:</b> đối chiếu hoá đơn, vào thẻ <b>② Tổng hợp & báo cáo</b> (mục 3), bấm Chốt tháng. Chọn chu kỳ Quý / Khoảng tháng / Cả năm ở đầu thẻ để xem báo cáo nhiều tháng.</p>
     <p>• Phòng nộp trễ: Quản trị → Cài đặt, chọn tháng ở ô “HR mở tay”. Xong thì chọn ô trống.</p>
@@ -2158,6 +2219,69 @@ function slipSheetXml(d, ncc, addr, list) {
   put(sig, 3, "Người giao (NCC)", 11); put(sig, 8, "Người nhận (ký, ghi họ tên)", 11);
   const last = sig + 3;
   return { xml: sheetXml({ widths: [6, 10, 44, 8, 10, 12, 14, 26], rows, merges, heights: { 1: 26, 11: 22, [sig]: 20 }, last, lastCol: 8 }), last, total };
+}
+// ---- Xuất bảng đang xem ra Excel (đã khoá như mọi file khác) ----
+function domSheet(root, title) {
+  const rows = {}, merges = [], widths = [], put = (r, c, v, st) => (rows[r] = rows[r] || []).push({ c, v, s: st });
+  const txt = el => {
+    const i = el.querySelector("input:not([type=checkbox]), select, textarea");
+    if (i) return i.tagName === "SELECT" ? ((i.selectedOptions[0] || {}).text || "") : (i.value || i.placeholder || "");
+    const cb = el.querySelector("input[type=checkbox]"); if (cb && !el.textContent.trim()) return cb.checked ? "✔" : "";
+    const c = el.cloneNode(true); c.querySelectorAll(".dtfb, .tipb, .noprint, button, .ck").forEach(x => x.remove());
+    return (c.innerText || c.textContent).replace(/\s*\n\s*/g, " ").trim();
+  };
+  const num = t => /^-?(\d{1,3}(\.\d{3})+|[1-9]\d{0,8}|0)$/.test(t) ? Number(t.replace(/\./g, "")) : null;
+  put(1, 1, title, 1); let r = 3, maxC = 1;
+  for (const el of root.querySelectorAll("h2, h3, p.sub, .kv, table")) {
+    if (el.closest(".noprint") || (el.parentElement && el.parentElement.closest("table"))) continue;
+    if (el.classList.contains("kv")) { for (const d of el.children) { const l = d.querySelector(".lbl"), v = d.querySelector(".val"); if (l && v) { put(r, 1, l.textContent.trim() + ":", 11); put(r, 3, v.textContent.trim(), 0); r++; } } r++; continue; }
+    if (el.tagName !== "TABLE") { if (el.offsetParent !== null || !root.isConnected) { const t = txt(el); if (t && t !== title) { put(r, 1, t, el.tagName === "P" ? 0 : 4); r++; } } continue; }
+    for (const tr of el.rows) {
+      if (tr.style.display === "none") continue;
+      let c = 1;
+      for (const td of tr.cells) {
+        const sp = td.colSpan || 1, t = txt(td), n = num(t), hd = td.tagName === "TH" || tr.classList.contains("phg") || tr.classList.contains("tot");
+        put(r, c, n !== null ? n : t, td.tagName === "TH" ? 5 : n !== null ? (hd ? 9 : 8) : 7);
+        for (let k = 1; k < sp; k++) put(r, c + k, null, td.tagName === "TH" ? 5 : 7);
+        if (sp > 1) merges.push(colName(c) + r + ":" + colName(c + sp - 1) + r);
+        else widths[c - 1] = Math.max(widths[c - 1] || 6, Math.min(48, t.length + 2));
+        c += sp;
+      }
+      maxC = Math.max(maxC, c - 1); r++;
+    }
+    r++;
+  }
+  return { xml: sheetXml({ widths: Array.from({ length: maxC }, (_, i) => widths[i] || 8), rows, merges, last: r, lastCol: maxC, landscape: maxC > 8 }), last: r, lastCol: maxC };
+}
+async function saveXlsx(blob, fname) {
+  let where = "thư mục Tải xuống (Downloads)";
+  if (window.showSaveFilePicker) {
+    try {
+      const fh = await window.showSaveFilePicker({ id: "vpp_dl", startIn: "downloads", suggestedName: fname, types: [{ description: "Excel", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
+      const w = await fh.createWritable(); await w.write(blob); await w.close(); where = "nơi bạn chọn (" + fh.name + ")";
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      if (e && e.name === "NoModificationAllowedError") { say("err", "Không ghi được: file cùng tên đang mở trong Excel. Đóng file rồi tải lại."); return; }
+      linkDownload(blob, fname);
+    }
+  } else linkDownload(blob, fname);
+  say("ok", `Đã lưu ${fname} vào ${where}. File đã khoá, chỉ để xem, in, gửi.`);
+}
+// nhiều phiếu (mỗi section.pslip 1 sheet) hoặc 1 sheet cho cả vùng đang xem
+async function xlHtml(html, base) {
+  const box = document.createElement("div"); box.innerHTML = html;
+  const secs = [...box.querySelectorAll("section.pslip")];
+  const sheets = (secs.length ? secs : [box]).map((sec, i) => { const h = sec.querySelector("h2"), t = h ? h.textContent.trim() : base; if (h) h.remove(); const x = domSheet(sec, t); return { nm: (t.split("–").pop() || "").trim() || "Trang " + (i + 1), ...x }; });
+  window.__xl = sheets.length;
+  if (testBuf) return;
+  await saveXlsx(await xlsxFrom(sheets), fileSafe(base) + ".xlsx");
+}
+async function xlView() {
+  const v = $("view"), h = v.querySelector(".card:not(.noprint) h2, h2"), t = (h ? h.textContent : (TABS.find(x => x[0] === UI.tab) || [, "Bang"])[1]).trim();
+  const tab = (TABS.find(x => x[0] === UI.tab) || [, UI.tab])[1].replace(/^[①-⑨]\s*/, "");
+  const x = domSheet(v, t); window.__xl = x;
+  if (testBuf) return;
+  await saveXlsx(await xlsxFrom([{ nm: tab, ...x }]), fileSafe(tab.replace(/\s+/g, "_") + "_" + (UI.ph ? fileSafe(UI.dept) + "_" : "") + kyFile(kyText(UI.vm || UI.phMo || M.open))) + ".xlsx");
 }
 async function xlsxFrom(sheets) {      // [{nm, xml, last, lastCol}] → file .xlsx (mỗi sheet đã khoá)
   const used = new Set();
@@ -2669,7 +2793,7 @@ view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "
   if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
   if (u === "xQ") { UI.xQ[e.target.dataset.x] = e.target.value; render(); return; }
   if (u === "xNew") { (UI.xNew[e.target.dataset.x] = UI.xNew[e.target.dataset.x] || {})[e.target.dataset.f] = e.target.value; return; }
-  if (u === "q" || u === "catQ" || u === "nvQ" || u === "phQ") { UI[u] = e.target.value; render(); } });
+  if (u === "q" || u === "catQ" || u === "nvQ" || u === "phQ" || u === "khoQ") { UI[u] = e.target.value; render(); } });
 view.addEventListener("toggle", e => { const d = e.target; if (!d.dataset || !d.dataset.src) return; const k = d.dataset.src, was = UI.srcOpen.has(k); d.open ? UI.srcOpen.add(k) : UI.srcOpen.delete(k); if (d.open && !was) render(); }, true);
 // Enter / mũi tên: sang món kế trong cùng cột
 view.addEventListener("keydown", e => {
@@ -2827,6 +2951,9 @@ view.addEventListener("click", async e => {
   else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
   else if (a === "printAll") printAllSlips();
+  else if (a === "xlView") xlView().catch(e => say("err", "Không xuất được Excel: " + e.message));
+  else if (a === "xlDept") printDeptSlips(true).catch(e => say("err", "Không xuất được Excel: " + e.message));
+  else if (a === "xlAll") printAllSlips(true).catch(e => say("err", "Không xuất được Excel: " + e.message));
   else if (a === "printDept") printDeptSlips();
   else if (a === "pgSel") { UI.pgSel = [b.dataset.n, b.dataset.a]; render(); }
   else if (a === "pgClose") { UI.pgSel = null; render(); }

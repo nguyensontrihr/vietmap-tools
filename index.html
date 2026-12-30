@@ -72,6 +72,7 @@
   .totb:hover, .totb.on, .totb:focus-visible { border-color:var(--blue); background:#EEF4FC; } .totb .pen { font-size:11px; opacity:.55; }
   .wpop { width:340px; } .wpl { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px; }
   .wpr { display:flex; align-items:center; gap:4px; padding:3px 2px; } .wpr + .wpr { border-top:1px solid #EEF2F7; } .wpop input.q.sm { width:56px; text-align:center; padding:3px; } .wpop button.sm { padding:2px 8px; min-width:28px; }
+  table.dpt tr.low td { background:#FDECEA; color:#B42318; } table.dpt td, table.dpt th { padding:4px 8px; }
   table.kho input.q { width:64px; text-align:center; } table.kho td .sm { display:block; font-size:11px; } table.kho tr.on td { background:#F3F8FF; }
   .dtfb { background:none; border:0; color:inherit; opacity:.75; font-size:10px; padding:0 2px 0 5px; cursor:pointer; font-family:inherit; vertical-align:middle; }
   .dtfb:hover, .dtfb:focus-visible { opacity:1; } th.dtfon { background:#0B3B75; } th.dtfon .dtfb { color:#FBBF24; opacity:1; font-size:11px; }
@@ -772,12 +773,11 @@ function khoCalc() {
   for (const it of M.items) {
     if (!it.code) continue;
     const r = DM0 + it.i, min = N(V(SH.KHO, "B" + r)), ms = [];
-    let st = null;
+    let st = 0;      // mặc định tồn đầu = 0, tồn min = 0
     for (let mo = 1; mo <= 12; mo++) {
       const raw = V(SH.KHO, KCOL(mo) + r), man = raw !== null && raw !== "";
       if (man) st = N(raw);
       const H = monthCalc(mo).rows.find(x => x.it === it)?.H || 0;
-      if (st === null) { ms.push({ on: false, H, use: 0, add: 0, n: H }); continue; }
       const use = Math.min(H, Math.max(0, st - min)), add = Math.max(0, min - st), end = st - use + add;
       ms.push({ on: true, man, start: st, min, H, use, add, n: H - use + add, end });
       st = end;
@@ -810,14 +810,86 @@ function vKho() {
   items.forEach((it, k) => {
     const r = DM0 + it.i, x = (kc.get(it.i) || [])[mo - 1] || { on: false, H: 0, use: 0, add: 0, n: 0 };
     if (x.on) { nOn++; sUse += x.use * it.price; sAdd += x.add * it.price; }
-    const auto = x.on && !x.man ? `<span class="sm muted">tự tính: ${x.start}</span>` : "";
+    const auto = "";
     h += `<tr class="${x.use || x.add ? "on" : ""}"><td>${k + 1}</td><td>${esc(it.code)}</td><td class="l">${esc(it.name)}</td><td>${esc(it.unit)}</td><td class="l">${esc(it.ncc)}</td>
-      <td>${inp(SH.KHO, "B" + r, "int", { disabled: ro, label: it.name + ", tồn min" })}</td>
-      <td>${inp(SH.KHO, KCOL(mo) + r, "int", { disabled: ro, label: it.name + ", tồn đầu tháng " + mo, ph: x.on && !x.man ? String(x.start) : "" })}${auto}</td>
-      <td>${x.H || ""}</td><td>${x.use ? "<b>" + x.use + "</b>" : ""}</td><td>${x.add || ""}</td><td><b>${x.on ? x.n || "" : x.H || ""}</b></td><td>${x.on ? x.end : "<span class='muted'>–</span>"}</td></tr>`;
+      <td>${inp(SH.KHO, "B" + r, "int", { disabled: ro, label: it.name + ", tồn min", ph: "0" })}</td>
+      <td>${inp(SH.KHO, KCOL(mo) + r, "int", { disabled: ro, label: it.name + ", tồn đầu tháng " + mo, ph: String(x.start) })}${auto}</td>
+      <td>${x.H}</td><td>${x.use ? "<b>" + x.use + "</b>" : 0}</td><td>${x.add}</td><td><b>${x.n}</b></td><td>${x.end}</td></tr>`;
   });
   if (!items.length) h += `<tr><td colspan="12" class="muted">Không có món nào.</td></tr>`;
-  return h + `</table></div><p class="sub">${kyText(mo)}: ${nOn} món có theo dõi kho · lấy từ kho tiết kiệm <b>${money(sUse)}đ</b>${sAdd ? ` · đặt bù min <b>${money(sAdd)}đ</b>` : ""}. <i>(Món chưa nhập tồn lần nào thì chưa trừ kho: đặt NCC đúng bằng số cần.)</i></p></div>`;
+  return h + `</table></div><p class="sub">${kyText(mo)}: ${items.length} món · lấy từ kho tiết kiệm <b>${money(sUse)}đ</b>${sAdd ? ` · đặt bù min <b>${money(sAdd)}đ</b>` : ""}. <i>(Ô để trống tính là 0. Tồn đầu tháng để trống thì lấy tồn cuối tháng trước.)</i></p></div>`;
+}
+// ======================= ĐỒNG PHỤC (chỉ HR) =======================
+// Lưu ở sheet "Kho": nhập kho dòng 1001–2999, phát dòng 3001–19999. Cột: A Loại, B Giới tính, C Size, D SL, E Ngày (dd/mm/yyyy), F Người nhận, G MSNV, H Ghi chú, I Kho, J Người thao tác
+const DPB = { n: [1001, 2999], x: [3001, 19999] }, DPC = ["loai", "gt", "size", "sl", "ngay", "ten", "msnv", "ghi", "kho", "by"], DPSZ = ["S", "M", "L", "XL", "XXL", "XXXL"];
+function dpList(k) {
+  const [a, b] = DPB[k], out = [];
+  for (let r = a; r <= b; r++) { const l = T(V(SH.KHO, "A" + r)); if (!l) continue; const o = { r }; DPC.forEach((c, i) => o[c] = V(SH.KHO, colName(i + 1) + r)); o.loai = l; o.gt = T(o.gt); o.size = T(o.size); o.sl = N(o.sl); out.push(o); }
+  return out;
+}
+const dpNext = k => { const [a, b] = DPB[k]; let m = a - 1; for (let r = a; r <= b; r++) if (T(V(SH.KHO, "A" + r))) m = r; return m < b ? m + 1 : 0; };
+const dpDay = t => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(T(t)); return m ? +m[3] * 10000 + +m[2] * 100 + +m[1] : 0; };
+const dpToday = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
+function dpStock() {
+  const m = new Map(), key = o => o.loai + "|" + o.gt + "|" + o.size;
+  const g = o => m.get(key(o)) || m.set(key(o), { loai: o.loai, gt: o.gt, size: o.size, n: 0, x: 0 }).get(key(o));
+  for (const o of dpList("n")) g(o).n += o.sl; for (const o of dpList("x")) g(o).x += o.sl;
+  const sz = x => { const i = DPSZ.indexOf(x.toUpperCase()); return i < 0 ? 99 : i; };
+  return [...m.values()].map(x => ({ ...x, t: x.n - x.x })).sort((a, b) => a.loai.localeCompare(b.loai, "vi") || a.gt.localeCompare(b.gt, "vi") || sz(a.size) - sz(b.size));
+}
+function vDp() {
+  const t = UI.dpT || "t", F = UI.dpF = UI.dpF || {}, st = dpStock(), loais = [...new Set(st.map(x => x.loai))];
+  const tabs = [["t", "Tồn kho"], ["x", "Phát cho nhân viên"], ["n", "Nhập kho"]];
+  let h = `<div class="card"><div class="row"><div><h2 style="margin:0">Đồng phục</h2><p class="sub" style="margin:4px 0 0">Tồn = tổng nhập − tổng phát. Tồn dưới 10 tô đỏ: cần lên kế hoạch đặt thêm.</p></div><div class="grow"></div>
+    <label class="ghost noprint" style="cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:8px" title="File đồng phục cũ có sheet Nhập và Xuất">Nhập từ file Excel cũ… <input type="file" data-dpimp="1" accept=".xlsx" style="display:none"></label><span data-act="khoXl"></span></div>
+    <div class="row noprint" style="gap:6px;margin-top:10px">${tabs.map(([k, n]) => `<button class="${k === t ? "primary" : "ghost"}" data-act="dpT" data-k="${k}">${n}</button>`).join("")}</div></div>`;
+  const dl = `<datalist id="dpLoai">${loais.map(l => `<option value="${esc(l)}">`).join("")}</datalist><datalist id="dpSize">${DPSZ.map(z => `<option value="${z}">`).join("")}</datalist>`;
+  const fIn = (f, ph, w, extra = "") => `<input type="text" class="t" data-ui="dpf" data-f="${f}" data-key="dpf-${f}" value="${esc(F[f] ?? "")}" placeholder="${ph}" aria-label="${ph}" style="width:${w}"${extra}>`;
+  const fGt = `<select class="t" data-ui="dpf" data-f="gt" aria-label="Giới tính" style="width:auto"><option value="">Giới tính</option>${["Nam", "Nữ"].map(g => `<option${F.gt === g ? " selected" : ""}>${g}</option>`).join("")}</select>`;
+  if (t === "t") {
+    const sum = loais.map(l => { const r = st.filter(x => x.loai === l); return `<div class="tile"><div class="lbl">${esc(l)}</div><div class="n">${r.reduce((s, x) => s + x.t, 0)}</div><div class="sub">nhập ${r.reduce((s, x) => s + x.n, 0)} · phát ${r.reduce((s, x) => s + x.x, 0)}</div></div>`; }).join("");
+    h += `<div class="card">${sum ? `<div class="tiles">${sum}</div>` : ""}<div class="wrap"><table class="dpt"><tr><th class="l">Loại đồng phục</th><th>Giới tính</th><th>Size</th><th>Tổng nhập</th><th>Tổng phát</th><th>Tồn</th></tr>
+      ${st.map(x => `<tr class="${x.t < 10 ? "low" : ""}"><td class="l">${esc(x.loai)}</td><td>${esc(x.gt)}</td><td>${esc(x.size)}</td><td>${x.n}</td><td>${x.x}</td><td><b>${x.t}</b></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Chưa có dữ liệu. Bấm “Nhập kho” hoặc “Nhập từ file Excel cũ”.</td></tr>`}</table></div></div>`;
+    return h;
+  }
+  const k = t, list = dpList(k).sort((a, b) => dpDay(b.ngay) - dpDay(a.ngay) || b.r - a.r), q = fold((UI.dpQ || "").trim());
+  const ppl = (ALL || []).filter(p => p.ho_ten).map(p => `<option value="${esc(p.ho_ten + (p.msnv ? " – " + p.msnv : ""))}">`).join("");
+  const cur = F.loai && F.gt && F.size ? st.find(x => x.loai === T(F.loai) && x.gt === F.gt && x.size.toUpperCase() === T(F.size).toUpperCase()) : null;
+  h += `<div class="card noprint">${dl}<datalist id="dpNv">${ppl}</datalist><h3 style="margin:0 0 8px">${k === "x" ? "Phát đồng phục" : "Nhập kho"}</h3><div class="filters">
+    ${k === "x" ? fIn("nv", "Nhân viên (gõ tên hoặc MSNV)", "260px", ' list="dpNv" autocomplete="off"') : ""}${fIn("loai", "Loại (VD VIETMAP xanh đen)", "220px", ' list="dpLoai" autocomplete="off"')}${fGt}${fIn("size", "Size", "80px", ' list="dpSize" autocomplete="off"')}
+    ${fIn("sl", "SL", "60px", ' inputmode="numeric"')}${fIn("ngay", "Ngày dd/mm/yyyy", "130px")}${fIn("ghi", "Ghi chú", "160px")}
+    <button class="primary" data-act="dpAdd" data-k="${k}">+ ${k === "x" ? "Phát" : "Nhập kho"}</button></div>
+    ${cur ? `<p class="sub" style="margin:6px 0 0">Đang tồn: <b>${cur.t}</b> ${esc(cur.loai)} ${esc(cur.gt)} size ${esc(cur.size)}</p>` : ""}</div>
+    <div class="card"><div class="row"><h3 style="margin:0">${k === "x" ? "Lịch sử phát" : "Lịch sử nhập kho"} (${list.length} dòng)</h3><div class="grow"></div><input type="text" class="t noprint" data-ui="dpQ" data-key="ui-dpQ" placeholder="Tìm tên, MSNV, loại…" value="${esc(UI.dpQ || "")}" style="width:220px"></div>
+    <div class="wrap"><table class="dpt"><tr><th>Ngày</th>${k === "x" ? "<th class='l'>Người nhận</th><th>MSNV</th>" : ""}<th class="l">Loại</th><th>Giới tính</th><th>Size</th><th>SL</th><th class="l">Ghi chú</th><th class="l">Người ${k === "x" ? "phát" : "nhập"}</th><th class="noprint"></th></tr>
+    ${list.filter(o => !q || fold([o.ten, o.msnv, o.loai, o.size, o.ghi].map(T).join(" ")).includes(q)).slice(0, 1000).map(o => `<tr><td>${esc(T(o.ngay))}</td>${k === "x" ? `<td class="l">${esc(T(o.ten))}</td><td>${esc(T(o.msnv))}</td>` : ""}<td class="l">${esc(o.loai)}</td><td>${esc(o.gt)}</td><td>${esc(o.size)}</td><td>${o.sl}</td><td class="l">${esc(T(o.ghi))}</td><td class="l">${esc(T(o.by))}</td><td class="noprint"><button class="ghost sm" data-act="dpDel" data-k="${k}" data-r="${o.r}" title="Xoá dòng này">🗑</button></td></tr>`).join("") || `<tr><td colspan="10" class="muted">Chưa có dòng nào.</td></tr>`}</table></div></div>`;
+  return h;
+}
+function dpPut(k, r, o) { DPC.forEach((c, i) => setEdit(SH.KHO, colName(i + 1) + r, o[c] === "" || o[c] === undefined ? null : o[c], true)); }
+function dpAdd(k) {
+  const F = UI.dpF || {}, o = { loai: T(F.loai), gt: F.gt || "", size: T(F.size).toUpperCase(), sl: T(F.sl), ngay: T(F.ngay) || dpToday(), ghi: T(F.ghi), kho: "Kho HR", by: me.full_name || me.email };
+  if (k === "x") { const v = T(F.nv), p = (ALL || []).find(p => v === p.ho_ten + (p.msnv ? " – " + p.msnv : "") || (p.msnv && v.toUpperCase() === T(p.msnv).toUpperCase())); o.ten = p ? p.ho_ten : v.replace(/\s+–\s+\S+$/, ""); o.msnv = p ? T(p.msnv) : ((/–\s+(\S+)$/.exec(v) || [])[1] || ""); if (!o.ten) return say("err", "Chọn nhân viên nhận."); }
+  if (!o.loai || !o.gt || !o.size) return say("err", "Điền đủ Loại, Giới tính, Size.");
+  if (!/^\d+$/.test(o.sl) || +o.sl < 1 || +o.sl > 9999) return say("err", "Số lượng là số nguyên từ 1 đến 9999.");
+  if (!dpDay(o.ngay)) return say("err", "Ngày ghi theo dạng dd/mm/yyyy.");
+  o.sl = +o.sl;
+  if (k === "x") { const c = dpStock().find(x => x.loai === o.loai && x.gt === o.gt && x.size === o.size), left = c ? c.t : 0; if (o.sl > left) say("err", `Lưu ý: kho chỉ còn ${left} – vẫn ghi nhận, tồn sẽ âm.`); else say("ok", `Đã phát ${o.sl} cho ${o.ten}.`); } else say("ok", "Đã nhập kho.");
+  const r = dpNext(k); if (!r) return say("err", "Hết chỗ lưu, báo người quản trị web.");
+  dpPut(k, r, o); UI.dpF = { loai: o.loai, gt: o.gt, ngay: o.ngay, sl: k === "x" ? o.sl : "" }; rebuild(); render(); scheduleSave();
+}
+async function dpImport(file) {
+  const bk = await loadBook(await file.arrayBuffer()), dateOf = v => typeof v === "number" ? xDate(v) : (() => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(T(v)); if (!m) return T(v); let [d, mo] = [+m[1], +m[2]]; if (mo > 12) [d, mo] = [mo, d]; return `${String(d).padStart(2, "0")}/${String(mo).padStart(2, "0")}/${m[3]}`; })();
+  const read = nm => { const sh = bk.names.find(n => fold(n) === fold(nm)); const c = sh && bk.cells[sh]; if (!c) return []; const g = new Map(); for (const [ref, v] of c) { const r = +ref.replace(/^[A-Z]+/, ""); (g.get(r) || g.set(r, {}).get(r))[ref.replace(/\d+$/, "")] = v; }
+    const hr = [...g.keys()].sort((a, b) => a - b).find(r => Object.values(g.get(r)).some(v => fold(T(v)) === "loai")); if (!hr) return []; const H = {}; for (const [c, v] of Object.entries(g.get(hr))) H[fold(T(v))] = c;
+    const col = (...ks) => { for (const k of ks) if (H[k]) return H[k]; return null; };
+    const cl = col("loai"), cg = col("gioi tinh"), cs = col("kich co", "size"), cq = col("so luong phat", "so luong nhap", "so luong"), cd = col("ngay phat", "ngay"), cn = col("nguoi nhan"), cm = col("ma nv", "msnv"), ck = col("kho luu tru"), cb = col("nguoi xuat kho", "nguoi nhap kho"), cgh = col("ghi chu");
+    return [...g.keys()].filter(r => r > hr).sort((a, b) => a - b).map(r => g.get(r)).filter(x => T(x[cl]) && N(x[cq]) > 0).map(x => ({ loai: T(x[cl]), gt: T(x[cg]), size: T(x[cs]).toUpperCase(), sl: N(x[cq]), ngay: cd ? dateOf(x[cd]) : "", ten: cn ? T(x[cn]) : "", msnv: cm ? T(x[cm]) : "", ghi: cgh ? T(x[cgh]) : "", kho: ck ? T(x[ck]) : "", by: cb ? T(x[cb]) : "" })); };
+  const n = read("Nhập"), x = read("Xuất");
+  if (!n.length && !x.length) throw new Error("Không thấy sheet Nhập / Xuất có cột LOẠI.");
+  const hasN = dpList("n").length, hasX = dpList("x").length;
+  if (!await ask(`Đọc được ${n.length} dòng nhập kho và ${x.length} lượt phát.${hasN || hasX ? ` Trên web đang có ${hasN} dòng nhập, ${hasX} lượt phát: dữ liệu mới sẽ được THÊM vào sau, không xoá dữ liệu cũ.` : ""} Thêm vào web?`)) return;
+  for (const [k, l] of [["n", n], ["x", x]]) { let r = dpNext(k); for (const o of l) { if (!r || r > DPB[k][1]) break; dpPut(k, r++, o); } }
+  rebuild(); render(); scheduleSave(); say("ok", `Đã thêm ${n.length} dòng nhập, ${x.length} lượt phát. Đang lưu…`);
 }
 function yearCalc() {
   if (memo.has("y")) return memo.get("y");
@@ -866,7 +938,7 @@ function warnings() {
 // ======================= GIAO DIỆN =======================
 // [mã, tên, chỉ HR, nhóm]
 // HR: thẻ xếp theo đúng thứ tự công việc mỗi tháng (1 → 5); việc ít làm gom vào Quản trị
-const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["kho", "Tồn kho", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
+const TABS = [["home", "Trang chủ"], ["stat", "① Theo dõi & duyệt", 1], ["order", "Phiếu đặt"], ["month", "② Tổng hợp & báo cáo", 1], ["kho", "Tồn kho", 1], ["dp", "Đồng phục", 1], ["po", "③ Đặt hàng NCC", 1], ["pg", "④ Giao hàng & in phiếu kiểm", 1],
   ["cat", "Danh sách nguồn", 1, "adm"], ["set", "Cài đặt", 1, "adm"], ["acc", "Tài khoản", 1, "root"], ["guide", "Hướng dẫn", 0, "adm"]];
 const GROUPS = { adm: "Quản trị" };
 UI.last = { adm: "cat" };
@@ -877,7 +949,7 @@ const PERM_LIST = [["duyet", "Tình trạng & đánh dấu Đã duyệt", "Tình
 let PERMS = [];
 const can = p => !!UI.hr && PERMS.includes(p);                    // đang ở giao diện admin và có chức năng p
 const isAdm0 = () => !!me && (me.role0 === "hr" || me.role0 === "adm");
-const TPERM = { stat: "duyet", month: "tonghop", kho: "tonghop", po: "tonghop", pg: "tonghop", year: "tonghop", cat: "danhmuc", set: "caidat", acc: "taikhoan" };
+const TPERM = { stat: "duyet", month: "tonghop", kho: "tonghop", dp: "tonghop", po: "tonghop", pg: "tonghop", year: "tonghop", cat: "danhmuc", set: "caidat", acc: "taikhoan" };
 const tabOk = t => !t[2] || (!!UI.hr && (t[0] === "cat" ? srcOk() : !TPERM[t[0]] || can(TPERM[t[0]])));
 // ô nào được sửa theo chức năng – cùng luật với hàm cell_perm_ok trên máy chủ
 function cellOk(s, r) {
@@ -942,7 +1014,7 @@ function render() {
   const sy = window.scrollY, same1 = lastTab === UI.tab, scr = same1 ? [...$("view").querySelectorAll(".wrap")].map(w => [w.scrollTop, w.scrollLeft]) : [];
   lastTab = UI.tab;
   drawing = true;
-  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, kho: vKho, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
+  $("view").innerHTML = ({ home: vCover, stat: vHome, order: vOrder, month: vMonth, kho: vKho, dp: vDp, po: vPO, pg: vPG, year: vYear, cat: vSrc, set: vSet, acc: vAcc, guide: vGuide })[UI.tab]();
   dtfV();
   requestAnimationFrame(thPlace); requestAnimationFrame(whoPlace);
   drawing = false;
@@ -2731,6 +2803,7 @@ view.addEventListener("change", e => {
   if (el.dataset.impo) { if (IMP) IMP[el.dataset.impo] = el.checked; render(); return; }
   if (el.dataset.s) return commitInput(el);
   if (el.dataset.o || el.dataset.oe) return ordInput(el);
+  if (el.dataset.dpimp) { const f = el.files[0]; el.value = ""; if (f && can("tonghop")) dpImport(f).catch(e => say("err", "Không đọc được file: " + e.message)); return; }
   if (el.dataset.ui === "whoAdd") { if (el.value && UI.whoPop) ordApply(UI.whoPop, el.value, 1); return; }
   if (el.dataset.acc) return accEdit(el);
   if (el.dataset.accp) return accPerm(el);
@@ -2793,6 +2866,8 @@ view.addEventListener("input", e => { const u = e.target.dataset.ui; if (u === "
   if (u === "sfq") { SF(e.target.dataset.k).q = e.target.value; render(); return; }
   if (u === "xQ") { UI.xQ[e.target.dataset.x] = e.target.value; render(); return; }
   if (u === "xNew") { (UI.xNew[e.target.dataset.x] = UI.xNew[e.target.dataset.x] || {})[e.target.dataset.f] = e.target.value; return; }
+  if (u === "dpf") { (UI.dpF = UI.dpF || {})[e.target.dataset.f] = e.target.value; if (e.target.tagName === "SELECT" || e.target.dataset.f === "size") render(); return; }
+  if (u === "dpQ") { UI.dpQ = e.target.value; render(); return; }
   if (u === "q" || u === "catQ" || u === "nvQ" || u === "phQ" || u === "khoQ") { UI[u] = e.target.value; render(); } });
 view.addEventListener("toggle", e => { const d = e.target; if (!d.dataset || !d.dataset.src) return; const k = d.dataset.src, was = UI.srcOpen.has(k); d.open ? UI.srcOpen.add(k) : UI.srcOpen.delete(k); if (d.open && !was) render(); }, true);
 // Enter / mũi tên: sang món kế trong cùng cột
@@ -2951,6 +3026,9 @@ view.addEventListener("click", async e => {
   else if (a === "xDel") { for (const c of "BCDE") { badVals.delete(UI.dept + "!" + c + b.dataset.r); setEdit(UI.dept, c + b.dataset.r, null, true); } rebuild(); render(); }
   else if (a === "print") window.print();
   else if (a === "printAll") printAllSlips();
+  else if (a === "dpT") { UI.dpT = b.dataset.k; render(); }
+  else if (a === "dpAdd") dpAdd(b.dataset.k);
+  else if (a === "dpDel") { const r = +b.dataset.r, o = dpList(b.dataset.k).find(x => x.r === r); if (o && await ask(`Xoá dòng ${o.ngay || ""} ${o.ten || ""} ${o.loai} ${o.gt} ${o.size} SL ${o.sl}?`)) { DPC.forEach((c, i) => setEdit(SH.KHO, colName(i + 1) + r, null, true)); rebuild(); render(); scheduleSave(); } }
   else if (a === "xlView") xlView().catch(e => say("err", "Không xuất được Excel: " + e.message));
   else if (a === "xlDept") printDeptSlips(true).catch(e => say("err", "Không xuất được Excel: " + e.message));
   else if (a === "xlAll") printAllSlips(true).catch(e => say("err", "Không xuất được Excel: " + e.message));
